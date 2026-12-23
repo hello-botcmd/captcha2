@@ -3,6 +3,7 @@ import asyncio
 import hashlib
 import hmac
 import ipaddress
+import re
 from datetime import timedelta
 
 from aiohttp import web
@@ -291,19 +292,27 @@ def ip_hash(ip: str, key: str) -> str | None:
     return hmac.new(key.encode(), str(addr).encode(), hashlib.sha256).hexdigest()
 
 
+_EMOJI_TAG = re.compile(r'<tg-emoji emoji-id="\d+">([^<]*)</tg-emoji>')
+
+
+def plain(text: str) -> str:
+    """Web pages are plain HTML, so unwrap custom emoji tags before escaping."""
+    return esc(_EMOJI_TAG.sub(r"\1", text))
+
+
 def form(lang, token, error="", image=None):
-    err_html = (f'<p class="msg" id="msg">{esc(error)}</p>' if error
+    err_html = (f'<p class="msg" id="msg">{plain(error)}</p>' if error
                 else '<p class="msg" id="msg" hidden></p>')
     html = (VERIFY_PAGE.replace("__STYLE__", STYLE)
             .replace("__LANG__", esc(lang))
-            .replace("__TITLE__", esc(t(lang, "w_title")))
-            .replace("__RETRY__", esc(t(lang, "w_retry")))
-            .replace("__HINT__", esc(t(lang, "w_hint")))
+            .replace("__TITLE__", plain(t(lang, "w_title")))
+            .replace("__RETRY__", plain(t(lang, "w_retry")))
+            .replace("__HINT__", plain(t(lang, "w_hint")))
             .replace("__IMG__", image or f"/img/{token}?n={now().timestamp()}")
             .replace("__ACTION__", f"/v/{token}")
-            .replace("__SUBMIT__", esc(t(lang, "w_submit")))
+            .replace("__SUBMIT__", plain(t(lang, "w_submit")))
             .replace("__ERROR_HTML__", err_html)
-            .replace("__OK__", esc(t(lang, "w_ok")))
+            .replace("__OK__", plain(t(lang, "w_ok")))
             .replace("__TOKEN__", esc(token)))
     return web.Response(text=html, content_type="text/html", headers=HEADERS)
 
@@ -311,9 +320,9 @@ def form(lang, token, error="", image=None):
 def message(lang, key, status=200):
     html = (STATUS_PAGE.replace("__STYLE__", STYLE)
             .replace("__LANG__", esc(lang))
-            .replace("__TITLE__", esc(t(lang, "w_title")))
-            .replace("__HEADING__", esc(t(lang, "w_title")))
-            .replace("__TEXT__", esc(t(lang, key))))
+            .replace("__TITLE__", plain(t(lang, "w_title")))
+            .replace("__HEADING__", plain(t(lang, "w_title")))
+            .replace("__TEXT__", plain(t(lang, key))))
     return web.Response(text=html, content_type="text/html", status=status, headers=HEADERS)
 
 
@@ -346,6 +355,8 @@ class Captcha:
         pending, lang = await self.load(request)
         if not pending:
             return message(lang, "w_expired", 404)
+        if await self.db.is_banned(pending["user_id"]):
+            return message(lang, "w_error", 403)
         if not pending.get("answer"):
             await self.rotate(pending)
         return form(lang, pending["token"])
@@ -383,6 +394,8 @@ class Captcha:
         if not pending:
             return await self.deny(request, lang, "w_expired", 404)
         chat_id, user_id = pending["chat_id"], pending["user_id"]
+        if await self.db.is_banned(user_id):
+            return await self.deny(request, lang, "w_error", 403)
         if pending.get("locked_until") and pending["locked_until"] > now():
             return await self.deny(request, lang, "w_locked", 429)
 

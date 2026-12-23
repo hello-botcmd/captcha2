@@ -1,4 +1,4 @@
-from .emojis import ALERT, CHECK, CROWN, FOLDER, GLOBE, MEMO, QUESTION, STATS, SUPPORT, TICKET, TIMER, WAVE, WARNING, tg_emoji
+from .emojis import ALERT, CHECK, CROWN, FOLDER, GLOBE, MEMO, QUESTION, STATS, SUPPORT, TICKET, TIMER, WAVE, WARNING, rich, tg_emoji
 
 TEXTS = {
     "en": {
@@ -107,6 +107,17 @@ TEXTS = {
             f"{tg_emoji('⏰', TIMER)} <b>Auto kick timer</b>\n"
             f"Current: <b>{{minutes}} min</b>\n\n"            "An unverified member is kicked automatically after this time. "
             "Pick a preset below or send a custom number of minutes."
+        ),
+        "admin_help_text": (
+            f"{tg_emoji('❓', QUESTION)} <b>Admin group commands</b>\n\n"
+            "/pending — list waiting tickets\n"
+            "/stats — ticket counts\n"
+            "/solved <code>T-XXXXXX</code> — close a ticket (or reply with /solved)\n"
+            "/info <code>T-XXXXXX</code> — full ticket details and who solved it\n"
+            "/adminlist — support admins\n"
+            "/approve <code>user_id</code> — allow a user through captcha by hand\n\n"
+            "Reply to any message of a ticket to chat with the user. "
+            "Use the <b>Ban</b> button on a ticket card to block a user from the bot."
         ),
         "help_text": (
             f"{tg_emoji('❓', QUESTION)} <b>Help &amp; commands</b>\n\n"
@@ -250,6 +261,17 @@ TEXTS = {
             f"वर्तमान: <b>{{minutes}} मिनट</b>\n\n"            "इस समय के भीतर सत्यापन न करने वाले सदस्य को स्वतः ग्रुप से हटा दिया जाएगा। "
             "नीचे समय चुनें या अपनी पसंद के मिनट भेजें।"
         ),
+        "admin_help_text": (
+            f"{tg_emoji('❓', QUESTION)} <b>एडमिन ग्रुप कमांड</b>\n\n"
+            "/pending — प्रतीक्षित टिकट सूची\n"
+            "/stats — टिकट आँकड़े\n"
+            "/solved <code>T-XXXXXX</code> — टिकट बंद करें (या रिप्लाई में /solved)\n"
+            "/info <code>T-XXXXXX</code> — टिकट पूरा विवरण और हल करने वाला\n"
+            "/adminlist — सहायता एडमिन\n"
+            "/approve <code>user_id</code> — कैप्चा से यूज़र को मैन्युअली अनुमति दें\n\n"
+            "यूज़र से चैट करने के लिए टिकट के किसी भी संदेश पर रिप्लाई करें। "
+            "यूज़र को बॉट से ब्लॉक करने के लिए टिकट कार्ड का <b>Ban</b> बटन दबाएँ।"
+        ),
         "help_text": (
             f"{tg_emoji('❓', QUESTION)} <b>मदद और कमांड</b>\n\n"
             "<b>प्राइवेट चैट</b>\n"
@@ -290,4 +312,4 @@ TEXTS = {
 
 def t(lang: str, key: str, **kw) -> str:
     text = TEXTS.get(lang, TEXTS["en"]).get(key) or TEXTS["en"][key]
-    return text.format(**kw) if kw else text
+    return rich(text.format(**kw) if kw else text)

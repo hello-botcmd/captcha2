@@ -3,7 +3,7 @@ import secrets
 from datetime import datetime, timezone
 
 from pymongo import AsyncMongoClient, ReturnDocument
-from pymongo.errors import DuplicateKeyError
+from pymongo.errors import DuplicateKeyError, OperationFailure
 
 HEX = "0123456789ABCDEF"
 DEFAULT_KICK_MINUTES = 5
@@ -26,6 +26,7 @@ class Database:
         self.counters = db.counters
         self.pending = db.pending      # members waiting for captcha
         self.used_ips = db.used_ips    # keyed IP hashes only, no user IDs
+        self.banned_users = db.banned_users  # users blocked from using the bot
 
     async def init(self):
         # One active (pending/open) ticket per user
@@ -41,7 +42,10 @@ class Database:
         # IP verification stores a keyed hash only — never a user ID
         await self.used_ips.create_index("ip_hash", unique=True)
         # Clear any legacy solved-user records from earlier deployments
-        await self.db.drop_collection("verified")
+        try:
+            await self.db.drop_collection("verified")
+        except OperationFailure:
+            pass
 
     # ---------- users ----------
     async def user(self, user_id: int) -> dict:
@@ -57,6 +61,17 @@ class Database:
 
     async def lang(self, user_id: int) -> str:
         return (await self.user(user_id)).get("lang", "en")
+
+    # ---------- global bot ban ----------
+    async def ban_user(self, user_id: int):
+        await self.banned_users.update_one(
+            {"_id": user_id}, {"$set": {"at": now()}}, upsert=True)
+
+    async def unban_user(self, user_id: int):
+        await self.banned_users.delete_one({"_id": user_id})
+
+    async def is_banned(self, user_id: int) -> bool:
+        return await self.banned_users.find_one({"_id": user_id}) is not None
 
     # ---------- support admins ----------
     async def add_admin(self, user_id: int, name: str, username: str | None):
@@ -185,6 +200,9 @@ class Database:
 
     async def delete_pending(self, chat_id: int, user_id: int):
         await self.pending.delete_one({"_id": f"{chat_id}:{user_id}"})
+
+    async def delete_pending_all(self, user_id: int):
+        await self.pending.delete_many({"user_id": user_id})
 
     # ---------- IP verification (keyed hashes only, never user IDs) ----------
     async def ip_used(self, ip_hash: str) -> bool:

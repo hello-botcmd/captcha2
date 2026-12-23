@@ -23,6 +23,8 @@ async def show(query, text, markup):
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user, db, cfg = update.effective_user, context.bot_data["db"], context.bot_data["cfg"]
+    if await db.is_banned(user.id):
+        return
     await db.set_user(user.id, state=None, name=user.full_name, username=user.username)
     lang = await db.lang(user.id)
     await update.message.reply_html(
@@ -32,8 +34,16 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    lang = await context.bot_data["db"].lang(update.effective_user.id)
+    db = context.bot_data["db"]
+    uid = update.effective_user.id
+    if await db.is_banned(uid):
+        return
+    lang = await db.lang(uid)
     await update.message.reply_html(t(lang, "help_text"), reply_markup=kb.Markup([kb.back(lang)]))
+
+
+async def admin_help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_html(t("en", "admin_help_text"))
 
 
 async def ticket_list(query, context, page: int):
@@ -113,6 +123,8 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if query.message.chat.type != "private":
         return
     user, db, cfg = query.from_user, context.bot_data["db"], context.bot_data["cfg"]
+    if await db.is_banned(user.id):
+        return
     action, _, arg = query.data.partition(":")
     lang = await db.lang(user.id)
 

@@ -26,7 +26,7 @@ async def owner_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await show(query, t("en", "owner_title", minutes=minutes), kb.owner_panel(minutes))
     elif action == "add":
         await db.set_user(uid, state="add_admin")
-        await show(query, "Send the numeric user ID of the new support admin.",
+        await show(query, E.rich("Send the numeric user ID of the new support admin."),
                    kb.Markup([kb.back("en", "own:panel")]))
     elif action in ("remove", "del"):
         if action == "del":
@@ -35,7 +35,7 @@ async def owner_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         rows = [[kb.Btn(f"{a['name']} ({a['_id']})", f"own:del:{a['_id']}", kb.RED,
                         icon=E.REMOVE_ADMIN)] for a in admins]
         rows.append(kb.back("en", "own:panel"))
-        await show(query, "Tap an admin to remove:" if admins else "No support admins yet.", kb.Markup(rows))
+        await show(query, E.rich("Tap an admin to remove:" if admins else "No support admins yet."), kb.Markup(rows))
     elif action in ("captcha", "mode"):
         if action == "mode" and parts[2] in ("off", "simple", "ip"):
             await db.set_captcha_mode(parts[2])
@@ -52,7 +52,7 @@ async def owner_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await show(query, t("en", "timer_title", minutes=minutes), kb.timer_panel(minutes))
     elif action == "timercustom":
         await db.set_user(uid, state="set_timer")
-        await show(query, "Send the number of minutes (1–1440) for the auto-kick timer.",
+        await show(query, E.rich("Send the number of minutes (1–1440) for the auto-kick timer."),
                    kb.Markup([kb.back("en", "own:timer")]))
 
 
@@ -69,7 +69,7 @@ async def receive_admin_id(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await db.set_user(msg.from_user.id, state=None)
     warn = "" if member and member.status not in ("left", "kicked") else \
         "\n⚠️ This user is not in the admin group yet. Add them so they can see tickets."
-    await msg.reply_html(f"✅ Added <b>{esc(name)}</b> as support admin.{warn}",
+    await msg.reply_html(E.rich(f"✅ Added <b>{esc(name)}</b> as support admin.{warn}"),
                          reply_markup=kb.owner_panel(await db.kick_timer()))
 
 
@@ -89,4 +89,4 @@ async def adminlist(update: Update, context: ContextTypes.DEFAULT_TYPE):
     admins = await context.bot_data["db"].list_admins()
     lines = [f"{i}. {esc(a['name'])}" + (f" (@{a['username']})" if a.get("username") else "")
              + f" - <code>{a['_id']}</code>" for i, a in enumerate(admins, 1)]
-    await update.message.reply_html("<b>Support admins</b>\n" + ("\n".join(lines) or "None appointed yet."))
+    await update.message.reply_html(E.rich("<b>Support admins</b>\n" + ("\n".join(lines) or "None appointed yet.")))

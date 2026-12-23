@@ -13,9 +13,7 @@ from ..db import now
 from ..i18n import t
 from ..utils import esc, is_staff, log, safe
 
-# Placeholder group ID from the original config; when set, verification
-# applies to any real group the bot is admin in.
-PLACEHOLDER_GROUP = -1001111111111
+
 
 
 def verify_markup(lang, cfg, token):
@@ -67,7 +65,8 @@ async def on_member(update: Update, context: ContextTypes.DEFAULT_TYPE):
     change = update.chat_member
     db, cfg = context.bot_data["db"], context.bot_data["cfg"]
     chat_id = change.chat.id
-    if chat_id != cfg.main_group and cfg.main_group != PLACEHOLDER_GROUP:
+    # Enforce captcha in every group the bot administers, except the staff admin group.
+    if chat_id >= 0 or chat_id == cfg.admin_group:
         return
     old, new, user = change.old_chat_member, change.new_chat_member, change.new_chat_member.user
     was_in = old.status in (ChatMember.MEMBER, ChatMember.ADMINISTRATOR, ChatMember.OWNER) or (
@@ -75,7 +74,8 @@ async def on_member(update: Update, context: ContextTypes.DEFAULT_TYPE):
     is_in = new.status == ChatMember.MEMBER or (new.status == ChatMember.RESTRICTED and new.is_member)
     was_out = old.status in (ChatMember.LEFT, ChatMember.BANNED) or (
         old.status == ChatMember.RESTRICTED and not old.is_member)
-    if user.is_bot or user.id in cfg.owner_ids:
+    if user.is_bot or user.id in cfg.owner_ids or await db.is_banned(user.id):
+        await db.delete_pending(chat_id, user.id)
         return
     if was_in and not is_in:
         await db.delete_pending(chat_id, user.id)
@@ -142,4 +142,4 @@ async def approve(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return await msg.reply_text("Could not unmute. Check the bot's admin rights.")
     lang = await db.lang(user_id)
     await ephemeral.send(context.bot, chat_id, user_id, t(lang, "verified"))
-    await msg.reply_html(f"✅ Allowed user <code>{user_id}</code>.")
+    await msg.reply_html(E.rich(f"✅ Allowed user <code>{user_id}</code>."))

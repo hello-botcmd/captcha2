@@ -46,3 +46,41 @@ EXPLANATION_ICON = "5444889156792646660"  # 📝
 def tg_emoji(char: str, emoji_id: str) -> str:
     """Render a custom emoji inside an HTML message (never in button text)."""
     return f'<tg-emoji emoji-id="{emoji_id}">{char}</tg-emoji>'
+
+
+DEFAULT_TO_PREMIUM = {
+    "✅": CHECK, "✔️": CHECK, "🟢": CHECK, "🎉": CHECK, "👍": "5447153029759397673",
+    "❌": CROSS, "🚫": CROSS, "🔴": CROSS, "👎": "5447128406711891434",
+    "⚠️": WARNING, "❗️": WARNING, "🚨": ALERT,
+    "📊": STATS, "🌐": GLOBE, "👑": CROWN, "📁": FOLDER, "📂": FOLDER,
+    "📝": MEMO, "🔇": MUTE, "🔙": BACK, "❓": QUESTION, "🎫": TICKET,
+    "➕": ADD_ADMIN, "➖": REMOVE_ADMIN, "👋": WAVE, "📌": PIN, "📞": SUPPORT,
+    "🧩": PUZZLE, "⏰": TIMER, "⏳": CLOCK, "💬": GROUP,
+    "🏷": USERNAME_ICON, "📟": USER_ID_ICON, "👤": PERSON_HEADER,
+    "🔒": LOCK, "🔐": LOCK, "✏️": EDIT, "⏭": SKIP, "🚩": ALERT,
+    "🔨": BAN_MUTE, "📢": CHANNEL, "👥": GROUP, "💔": "5445053099989303899",
+    "❤️": "5444887644964159628", "⭐️": "5444939047132755535",
+    "⏲️": TIMER, "🕓": CLOCK, "🔔": "6039486778597970865",
+    "🔕": "6039569594157371705", "📄": "5447421246172069841",
+    "🗑": "5445005936953424165", "🔎": "5445255929819854310",
+}
+
+import re as _re
+
+_TAG = _re.compile(r'<tg-emoji emoji-id="\d+">[^<]*</tg-emoji>')
+_EMOJI = _re.compile("|".join(_re.escape(k) for k in sorted(DEFAULT_TO_PREMIUM, key=len, reverse=True)))
+
+
+def rich(text: str) -> str:
+    """Wrap plain default emoji in custom emoji tags for HTML messages only."""
+    if "<tg-emoji" not in text:
+        return _EMOJI.sub(lambda m: tg_emoji(m.group(0), DEFAULT_TO_PREMIUM[m.group(0)]), text)
+    out, pos = [], 0
+    for m in _TAG.finditer(text):
+        out.append(_EMOJI.sub(lambda x: tg_emoji(x.group(0), DEFAULT_TO_PREMIUM[x.group(0)]),
+                              text[pos:m.start()]))
+        out.append(m.group(0))
+        pos = m.end()
+    out.append(_EMOJI.sub(lambda x: tg_emoji(x.group(0), DEFAULT_TO_PREMIUM[x.group(0)]),
+                          text[pos:]))
+    return "".join(out)

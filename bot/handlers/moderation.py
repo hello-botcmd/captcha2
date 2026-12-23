@@ -5,6 +5,7 @@ from telegram import ChatMember, Update
 from telegram.constants import ParseMode
 from telegram.ext import ContextTypes
 
+from .. import emojis as E
 from .. import ephemeral
 from ..db import now
 from ..i18n import t
@@ -16,8 +17,13 @@ REPORT_COOLDOWN = 30
 async def reply_private(update, context, text: str):
     msg = update.effective_message
     if msg.sender_chat:  # anonymous admin: no user to whisper to
-        return await safe(msg.reply_text(text))
-    await ephemeral.notice(context, msg.chat.id, msg.from_user.id, esc(text))
+        return await safe(msg.reply_html(E.rich(text)))
+    await ephemeral.notice(context, msg.chat.id, msg.from_user.id, E.rich(text))
+
+
+async def reply_group(update, text: str):
+    """Plain in-group reply (no ephemeral) used for /report feedback."""
+    return await update.effective_message.reply_html(E.rich(text))
 
 
 async def has_right(update, context, right: str) -> bool:
@@ -51,11 +57,11 @@ async def report(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if reply and reply.forum_topic_created:
         reply = None
     if not by_id and not reply:
-        return await reply_private(update, context, t(lang, "report_usage"))
+        return await reply_group(update, t(lang, "report_usage"))
 
     last = context.user_data.get("last_report", 0)
     if time.monotonic() - last < REPORT_COOLDOWN:
-        return await reply_private(update, context, t(lang, "report_wait"))
+        return await reply_group(update, t(lang, "report_wait"))
 
     if by_id:
         user_id, reason = int(context.args[0]), " ".join(context.args[1:])
@@ -70,17 +76,18 @@ async def report(update: Update, context: ContextTypes.DEFAULT_TYPE):
     username = f"@{target.username}" if target and target.username else "-"
     sent = await safe(context.bot.send_message(
         cfg.admin_group,
-        "🚩 <b>New report</b>\n"
-        f"Reported ID: <code>{user_id}</code>\n"
-        f"Username: {esc(username)}\n"
-        f"Reason: {esc(reason[:1500]) or 'Not stated'}\n"
-        f"Time: {ist(now())}\n"
-        f"Reported by: {mention(msg.from_user.id, msg.from_user.full_name)}\n"
-        f"Link: {link or '-'}",
+        E.rich(
+            "🚩 <b>New report</b>\n"
+            f"Reported ID: <code>{user_id}</code>\n"
+            f"Username: {esc(username)}\n"
+            f"Reason: {esc(reason[:1500]) or 'Not stated'}\n"
+            f"Time: {ist(now())}\n"
+            f"Reported by: {mention(msg.from_user.id, msg.from_user.full_name)}\n"
+            f"Link: {link or '-'}"),
         parse_mode=ParseMode.HTML))
     if sent:
         context.user_data["last_report"] = time.monotonic()
-        await reply_private(update, context, t(lang, "report_sent"))
+        await reply_group(update, t(lang, "report_sent"))
 
 
 async def ban(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -93,7 +100,7 @@ async def ban(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if await safe(context.bot.ban_chat_member(msg.chat.id, user_id)) is None:
         return await reply_private(update, context, "Ban failed (is the target an admin?)")
     reason = f"\nReason: {esc(' '.join(rest))}" if rest else ""
-    await msg.reply_html(f"🔨 Banned <code>{user_id}</code>.{reason}")
+    await msg.reply_html(E.rich(f"🔨 Banned <code>{user_id}</code>.{reason}"))
 
 
 async def unban(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -105,7 +112,7 @@ async def unban(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return await reply_private(update, context, "Send /unban <user id>")
     if await safe(context.bot.unban_chat_member(msg.chat.id, user_id, only_if_banned=True)) is None:
         return await reply_private(update, context, "Unban failed.")
-    await msg.reply_html(f"✅ Unbanned <code>{user_id}</code>.")
+    await msg.reply_html(E.rich(f"✅ Unbanned <code>{user_id}</code>."))
 
 
 async def delete(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -125,5 +132,6 @@ async def stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
     total = await db.count_tickets()
     by = {s: await db.count_tickets({"status": s}) for s in ("pending", "open", "solved", "rejected")}
     await update.message.reply_html(
-        f"📊 <b>Ticket stats</b>\nRaised today (IST): <b>{today}</b>\nRaised till now: <b>{total}</b>\n\n"
-        f"Pending: {by['pending']} · Open: {by['open']} · Solved: {by['solved']} · Rejected: {by['rejected']}")
+        E.rich(
+            f"📊 <b>Ticket stats</b>\nRaised today (IST): <b>{today}</b>\nRaised till now: <b>{total}</b>\n\n"
+            f"Pending: {by['pending']} · Open: {by['open']} · Solved: {by['solved']} · Rejected: {by['rejected']}"))

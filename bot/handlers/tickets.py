@@ -1,5 +1,5 @@
 """Ticket creation, accept/reject, two-way relay, closing, feedback and /info."""
-from telegram import ChatPermissions, Update
+from telegram import Update
 from telegram.constants import ParseMode
 from telegram.ext import ContextTypes
 
@@ -45,10 +45,16 @@ def card_text(tk: dict) -> str:
     return card
 
 
+async def is_banned(context, user_id: int) -> bool:
+    return await context.bot_data["db"].is_banned(user_id)
+
+
 async def private_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Every non-command message sent to the bot in private."""
     msg, user = update.message, update.effective_user
     db, cfg = context.bot_data["db"], context.bot_data["cfg"]
+    if await is_banned(context, user.id):
+        return
     data = await db.user(user.id)
 
     if data.get("state") == "add_admin" and user.id in cfg.owner_ids:
@@ -165,8 +171,8 @@ async def decide(update: Update, context: ContextTypes.DEFAULT_TYPE):
             reply_markup=kb.after_close(lang)))
 
 
-async def mod_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Ban / Mute button on the admin ticket card."""
+async def ban_from_bot(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Ban button on the ticket card: block the user from using the bot entirely."""
     query = update.callback_query
     db, cfg = context.bot_data["db"], context.bot_data["cfg"]
     if query.message.chat.id != cfg.admin_group or not await is_staff(context, query.from_user.id):
@@ -175,42 +181,13 @@ async def mod_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
     tk = await db.ticket(ticket_id)
     if not tk:
         return await query.answer("Ticket not found.", show_alert=True)
-    await query.answer()
-    await safe(query.edit_message_text(
-        card_text(tk) + "\n\n<b>Moderation action</b>",
-        parse_mode=ParseMode.HTML, reply_markup=kb.mod_actions(ticket_id)))
-
-
-async def mod_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Apply Ban or Mute to the ticket's user, or return to the card."""
-    query = update.callback_query
-    db, cfg = context.bot_data["db"], context.bot_data["cfg"]
-    if query.message.chat.id != cfg.admin_group or not await is_staff(context, query.from_user.id):
-        return await query.answer("You are not a support admin.", show_alert=True)
-    _, action, raw = query.data.split(":")
-    ticket_id = int(raw)
-    tk = await db.ticket(ticket_id)
-    if not tk:
-        return await query.answer("Ticket not found.", show_alert=True)
-    if action == "back":
-        await query.answer()
-        return await safe(query.edit_message_text(
-            card_text(tk), parse_mode=ParseMode.HTML, reply_markup=kb.accept_reject(ticket_id)))
-
     uid = tk["user_id"]
-    if action == "ban":
-        result = await safe(context.bot.ban_chat_member(cfg.main_group, uid))
-        verb = "Banned"
-        await db.delete_pending(cfg.main_group, uid)
-    else:
-        result = await safe(context.bot.restrict_chat_member(
-            cfg.main_group, uid, ChatPermissions.no_permissions()))
-        verb = "Muted"
-    if result is None:
-        return await query.answer("Action failed. Check the bot's admin rights.", show_alert=True)
-    await query.answer(f"✅ {verb} user {uid}.", show_alert=True)
+    await db.ban_user(uid)
+    await db.delete_pending_all(uid)
+    await query.answer(E.rich(f"✅ Banned user {uid} from the bot."), show_alert=True)
+    by = f"@{esc(query.from_user.username or query.from_user.full_name)}"
     await safe(query.edit_message_text(
-        card_text(tk) + f"\n\n{E.tg_emoji('✅', E.CHECK)} {verb} by @{esc(query.from_user.username or query.from_user.full_name)}",
+        card_text(tk) + f"\n\n{E.tg_emoji('🚫', E.BAN_MUTE)} Banned from bot by {by}",
         parse_mode=ParseMode.HTML, reply_markup=kb.accept_reject(ticket_id)))
 
 
@@ -240,7 +217,7 @@ async def admin_reply(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await safe(context.bot.send_message(tk["user_id"], header, parse_mode=ParseMode.HTML))
         sent = await safe(msg.copy(tk["user_id"]))
     if not sent:
-        return await msg.reply_text("⚠️ Not delivered (the user may have blocked the bot).")
+        return await msg.reply_html(E.rich("⚠️ Not delivered (the user may have blocked the bot)."))
     await db.map_message(msg.message_id, ticket_id)
     await db.add_history(ticket_id, "admin", msg.text or msg.caption or "(attachment)")
 
@@ -275,7 +252,7 @@ async def solved(update: Update, context: ContextTypes.DEFAULT_TYPE):
         tk["user_id"], text, parse_mode=ParseMode.HTML,
         reply_markup=kb.feedback_skip(lang)))
     await db.set_user(tk["user_id"], state="feedback", feedback_ticket=tk["_id"])
-    await msg.reply_text(f"✅ Ticket {code_of(tk)} closed.")
+    await msg.reply_html(E.rich(f"✅ Ticket {code_of(tk)} closed."))
 
 
 async def save_feedback(update, context, data: dict, lang: str):
@@ -305,6 +282,8 @@ async def skip_feedback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """/skip in private chat: skip the feedback prompt after a ticket closes."""
     db = context.bot_data["db"]
     uid = update.effective_user.id
+    if await is_banned(context, uid):
+        return
     data = await db.user(uid)
     lang = data.get("lang", "en")
     if data.get("state") != "feedback":
@@ -346,7 +325,7 @@ async def info(update: Update, context: ContextTypes.DEFAULT_TYPE):
     solved_by = f"@{esc(tk['solved_by'].lstrip('@'))}" if tk.get("solved_by") else "-"
     accepted_by = f"@{esc(tk['accepted_by'].lstrip('@'))}" if tk.get("accepted_by") else "-"
     lines = [
-        f"🎫 <b>Ticket {code_of(tk)}</b>",
+        E.rich(f"🎫 <b>Ticket {code_of(tk)}</b>"),
         "",
         f"Issue: {TYPE_NAMES[tk['type']]}",
         f"Status: {tk['status']}",
@@ -367,7 +346,7 @@ async def pending(update: Update, context: ContextTypes.DEFAULT_TYPE):
     db, cfg = context.bot_data["db"], context.bot_data["cfg"]
     tickets = await db.pending_tickets()
     if not tickets:
-        return await update.message.reply_text("No pending tickets 🎉")
+        return await update.message.reply_html(E.rich("No pending tickets 🎉"))
     rows = []
     for tk in tickets:
         link = (f'<a href="{msg_link(cfg.admin_group, tk["card_id"])}">Open</a>'
@@ -376,5 +355,5 @@ async def pending(update: Update, context: ContextTypes.DEFAULT_TYPE):
         rows.append(f"<code>{code_of(tk)}</code> | {when} | {link}")
     for i in range(0, len(rows), 40):
         await update.message.reply_html(
-            f"<b>Pending tickets: {len(rows)}</b>\n<b>Ticket | Raised (IST) | Message</b>\n"
+            E.rich(f"<b>Pending tickets: {len(rows)}</b>\n<b>Ticket | Raised (IST) | Message</b>\n")
             + "\n".join(rows[i:i + 40]))

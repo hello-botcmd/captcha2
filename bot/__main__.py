@@ -42,7 +42,8 @@ async def post_init(app: Application):
     await safe(app.bot.set_my_commands(
         cmds(("pending", "Pending tickets"), ("stats", "Ticket stats"),
              ("solved", "Close a ticket"), ("info", "Ticket details"),
-             ("adminlist", "Support admins"), ("approve", "Allow a user by ID")),
+             ("adminlist", "Support admins"), ("approve", "Allow a user by ID"),
+             ("help", "Admin commands")),
         scope=BotCommandScopeChat(cfg.admin_group)))
 
 
@@ -68,6 +69,7 @@ def build(cfg, db) -> Application:
     for name, func, where in (
         ("start", menu.start, private), ("help", menu.help_cmd, private),
         ("skip", tickets.skip_feedback, private),
+        ("help", menu.admin_help_cmd, admin),
         ("report", moderation.report, main), ("ban", moderation.ban, main),
         ("unban", moderation.unban, main), ("del", moderation.delete, main),
         ("solved", tickets.solved, admin), ("pending", tickets.pending, admin),
@@ -78,8 +80,7 @@ def build(cfg, db) -> Application:
         app.add_handler(CommandHandler(name, func, filters=where))
 
     app.add_handler(CallbackQueryHandler(tickets.decide, pattern=r"^tk:(accept|reject):\d+$"))
-    app.add_handler(CallbackQueryHandler(tickets.mod_menu, pattern=r"^tk:mod:\d+$"))
-    app.add_handler(CallbackQueryHandler(tickets.mod_action, pattern=r"^tk:(ban|mute|back):\d+$"))
+    app.add_handler(CallbackQueryHandler(tickets.ban_from_bot, pattern=r"^tk:ban:\d+$"))
     app.add_handler(CallbackQueryHandler(owner.owner_callback, pattern=r"^own:"))
     app.add_handler(CallbackQueryHandler(menu.menu_callback))
     app.add_handler(ChatMemberHandler(captcha.on_member, ChatMemberHandler.CHAT_MEMBER))

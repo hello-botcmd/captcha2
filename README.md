@@ -65,7 +65,7 @@ are stored — never the user IDs of people who solved the captcha.
 | Admin group | reply to a ticket message | handling admin or owner |
 | Admin group | /solved (`T-XXXXXX` or reply) | handling admin or owner |
 | Admin group | /info `T-XXXXXX` | owners and support admins |
-| Admin group | /pending, /stats, /adminlist | admin group members |
+| Admin group | /pending, /stats, /adminlist, /help | admin group members |
 | Admin group | /approve `user_id` | owners and support admins |
 
 ## Behaviour to know
@@ -74,5 +74,7 @@ are stored — never the user IDs of people who solved the captcha.
 - Admins reply by using Telegram's **Reply** on any message of that ticket.
 - When a ticket is closed, the user writes feedback or sends /skip, then gets **Raise Another Ticket** and **My Tickets**.
 - Owners and appointed support admins see **My Solved Tickets** in the private menu (ticket ID and date only); `/info T-XXXXXX` shows full details including who solved it.
-- If someone misses the ephemeral verify prompt, sending /start to the bot shows the link again.
+- Every join in any group the bot administers (except the admin group) re-runs verification; leaving and rejoining always requires a fresh solve.
+- The **Ban from Bot** button on an admin ticket card blocks the user from using the bot entirely without banning them from the group.
+- `/report` replies land in the group as normal messages; verification prompts stay ephemeral in the group.
 - Ephemeral delivery is not guaranteed by Telegram.
