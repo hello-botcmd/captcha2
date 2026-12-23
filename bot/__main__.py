@@ -8,7 +8,7 @@ from telegram.ext import (Application, CallbackQueryHandler, ChatMemberHandler,
 from . import config
 from .db import Database
 from .handlers import captcha, menu, moderation, owner, tickets
-from .utils import log
+from .utils import log, safe
 from .web import server
 
 
@@ -31,18 +31,19 @@ async def post_init(app: Application):
     def cmds(*pairs):
         return [BotCommand(c, d) for c, d in pairs]
 
-    await app.bot.set_my_commands(
+    # Group scopes fail with "Chat not found" until the bot is added to those chats.
+    await safe(app.bot.set_my_commands(
         cmds(("start", "Main menu"), ("help", "Help"), ("skip", "Skip feedback")),
-        scope=BotCommandScopeAllPrivateChats())
-    await app.bot.set_my_commands(
+        scope=BotCommandScopeAllPrivateChats()))
+    await safe(app.bot.set_my_commands(
         cmds(("report", "Report a user or message"), ("ban", "Ban (admins)"),
              ("unban", "Unban (admins)"), ("del", "Delete a message (admins)")),
-        scope=BotCommandScopeChat(cfg.main_group))
-    await app.bot.set_my_commands(
+        scope=BotCommandScopeChat(cfg.main_group)))
+    await safe(app.bot.set_my_commands(
         cmds(("pending", "Pending tickets"), ("stats", "Ticket stats"),
              ("solved", "Close a ticket"), ("info", "Ticket details"),
              ("adminlist", "Support admins"), ("approve", "Allow a user by ID")),
-        scope=BotCommandScopeChat(cfg.admin_group))
+        scope=BotCommandScopeChat(cfg.admin_group)))
 
 
 async def post_shutdown(app: Application):
