@@ -8,8 +8,7 @@ from .. import emojis as E
 from .. import keyboards as kb
 from ..i18n import t
 from ..utils import esc, is_staff, ist
-from .captcha import send_pm_links
-from .tickets import TYPE_NAMES, code_of
+from .tickets import code_of
 
 PAGE = 8
 
@@ -30,7 +29,6 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         t(lang, "welcome", name=esc(user.first_name)),
         reply_markup=kb.main_menu(lang, cfg, user.id in cfg.owner_ids,
                                   await is_staff(context, user.id)))
-    await send_pm_links(update, context)  # in case a captcha is still pending
 
 
 async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):

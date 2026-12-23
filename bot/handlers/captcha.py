@@ -13,8 +13,8 @@ from ..db import now
 from ..i18n import t
 from ..utils import esc, is_staff, log, safe
 
-# Placeholder group IDs from the default config; when these are still set,
-# verification applies to any real group the bot is admin in.
+# Placeholder group ID from the original config; when set, verification
+# applies to any real group the bot is admin in.
 PLACEHOLDER_GROUP = -1001111111111
 
 
@@ -84,11 +84,16 @@ async def on_member(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     if await db.captcha_mode() == "off":
         return
-    if await db.get_pending(chat_id=chat_id, user_id=user.id):
-        return
     # Already restricted by a human admin (not by us): leave that mute alone
     if new.status == ChatMember.RESTRICTED:
         return
+
+    # Every join re-runs verification. Revoke any stale token/prompt from a
+    # previous visit so a returning member can never skip the captcha.
+    stale = await db.get_pending(chat_id=chat_id, user_id=user.id)
+    if stale and stale.get("ephemeral_id"):
+        await ephemeral.delete(context.bot, chat_id, user.id, stale["ephemeral_id"])
+    await db.delete_pending(chat_id, user.id)
 
     token = secrets.token_urlsafe(24)
     lang = await db.lang(user.id)
@@ -106,22 +111,12 @@ async def on_member(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if eid:
         await db.save_pending(chat_id, user.id, ephemeral_id=eid)
     else:
-        # Ephemeral delivery isn't guaranteed; try a private prompt as fallback.
-        await safe(context.bot.send_message(user.id, text, parse_mode="html",
-                                            reply_markup=markup))
-
-
-async def send_pm_links(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Fallback if the ephemeral prompt was missed: /start shows the verify link."""
-    db, cfg = context.bot_data["db"], context.bot_data["cfg"]
-    uid = update.effective_user.id
-    pending = await db.get_pending(user_id=uid)
-    if pending:
-        lang = await db.lang(uid)
-        minutes = await db.kick_timer()
-        await update.message.reply_html(
-            t(lang, "captcha_prompt", name=esc(update.effective_user.first_name), minutes=minutes),
-            reply_markup=verify_markup(lang, cfg, pending["token"]))
+        # Ephemeral delivery isn't guaranteed — retry in-group once, never DM.
+        eid = await ephemeral.send(context.bot, chat_id, user.id, text, markup)
+        if eid:
+            await db.save_pending(chat_id, user.id, ephemeral_id=eid)
+        else:
+            log.warning("Could not deliver ephemeral verification prompt to %s", user.id)
 
 
 async def approve(update: Update, context: ContextTypes.DEFAULT_TYPE):

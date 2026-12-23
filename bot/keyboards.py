@@ -69,8 +69,19 @@ def feedback_skip(lang):
 
 
 def accept_reject(ticket_id):
-    return Markup([[Btn("Accept", f"tk:accept:{ticket_id}", GREEN, icon=E.CHECK),
-                    Btn("Reject", f"tk:reject:{ticket_id}", RED, icon=E.CROSS)]])
+    return Markup([
+        [Btn("Accept", f"tk:accept:{ticket_id}", GREEN, icon=E.CHECK),
+         Btn("Reject", f"tk:reject:{ticket_id}", RED, icon=E.CROSS)],
+        [Btn("Ban / Mute", f"tk:mod:{ticket_id}", RED, icon=E.BAN_MUTE)],
+    ])
+
+
+def mod_actions(ticket_id):
+    return Markup([
+        [Btn("Ban", f"tk:ban:{ticket_id}", RED, icon=E.CROSS),
+         Btn("Mute", f"tk:mute:{ticket_id}", BLUE, icon=E.MUTE)],
+        [Btn("Back", f"tk:back:{ticket_id}", RED, icon=E.BACK)],
+    ])
 
 
 def owner_panel(minutes):

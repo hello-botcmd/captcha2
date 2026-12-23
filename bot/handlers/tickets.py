@@ -1,8 +1,9 @@
 """Ticket creation, accept/reject, two-way relay, closing, feedback and /info."""
-from telegram import Update
+from telegram import ChatPermissions, Update
 from telegram.constants import ParseMode
 from telegram.ext import ContextTypes
 
+from .. import emojis as E
 from .. import keyboards as kb
 from ..db import now
 from ..i18n import t
@@ -21,21 +22,26 @@ def handle_name(admin) -> str:
 
 
 def card_text(tk: dict) -> str:
-    username = f"\nUsername: @{esc(tk['username'])}" if tk.get("username") else "\nUsername: -"
-    card = (f"🎫 <b>Ticket</b>\n\n"
-            f"Issue: {TYPE_NAMES[tk['type']]}\n\n"
-            f"Time: {ist(tk['created_at'])}\n\n"
-            f"Name: {mention(tk['user_id'], tk['name'])}\n\n"
-            f"User ID: <code>{tk['user_id']}</code>{username}\n\n"
-            f"<b>Explanation:</b>\n\n{esc(tk['text'])}")
+    code = esc(code_of(tk))
+    username = f"@{esc(tk['username'])}" if tk.get("username") else "-"
+    card = (
+        f"{E.tg_emoji('👤', E.PERSON_HEADER)} <b>{esc(tk['name'])}</b> "
+        f"{E.tg_emoji('🎫', E.TICKET)} <code>{code}</code>\n\n"
+        f"{E.tg_emoji('🎫', E.TICKET)} Ticket: <code>{code}</code>\n\n"
+        f"{E.tg_emoji('📝', E.MEMO)} Issue: {TYPE_NAMES[tk['type']]}\n\n"
+        f"{E.tg_emoji('⏰', E.TIMER)} Time: {ist(tk['created_at'])}\n\n"
+        f"{E.tg_emoji('👤', E.USER_NAME)} Name: {mention(tk['user_id'], tk['name'])}\n\n"
+        f"{E.tg_emoji('📟', E.USER_ID_ICON)} User ID: <code>{tk['user_id']}</code>\n\n"
+        f"{E.tg_emoji('🏷', E.USERNAME_ICON)} Username: {username}\n\n"
+        f"{E.tg_emoji('📝', E.EXPLANATION_ICON)} <b>Explanation:</b>\n\n{esc(tk['text'])}")
     if tk.get("accepted_by"):
         who = (mention(tk["accepted_by_id"], tk["accepted_by"])
                if tk.get("accepted_by_id") else esc(tk["accepted_by"]))
-        card += f"\n\n✅ Accepted by {who}"
+        card += f"\n\n{E.tg_emoji('✅', E.CHECK)} Accepted by {who}"
     if tk.get("rejected_by"):
         who = (mention(tk["rejected_by_id"], tk["rejected_by"])
                if tk.get("rejected_by_id") else esc(tk["rejected_by"]))
-        card += f"\n\n❌ Rejected by {who}"
+        card += f"\n\n{E.tg_emoji('❌', E.CROSS)} Rejected by {who}"
     return card
 
 
@@ -157,6 +163,55 @@ async def decide(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await safe(context.bot.send_message(
             tk["user_id"], t(lang, "rejected", code=code_of(tk)), parse_mode=ParseMode.HTML,
             reply_markup=kb.after_close(lang)))
+
+
+async def mod_menu(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Ban / Mute button on the admin ticket card."""
+    query = update.callback_query
+    db, cfg = context.bot_data["db"], context.bot_data["cfg"]
+    if query.message.chat.id != cfg.admin_group or not await is_staff(context, query.from_user.id):
+        return await query.answer("You are not a support admin.", show_alert=True)
+    ticket_id = int(query.data.split(":")[2])
+    tk = await db.ticket(ticket_id)
+    if not tk:
+        return await query.answer("Ticket not found.", show_alert=True)
+    await query.answer()
+    await safe(query.edit_message_text(
+        card_text(tk) + "\n\n<b>Moderation action</b>",
+        parse_mode=ParseMode.HTML, reply_markup=kb.mod_actions(ticket_id)))
+
+
+async def mod_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Apply Ban or Mute to the ticket's user, or return to the card."""
+    query = update.callback_query
+    db, cfg = context.bot_data["db"], context.bot_data["cfg"]
+    if query.message.chat.id != cfg.admin_group or not await is_staff(context, query.from_user.id):
+        return await query.answer("You are not a support admin.", show_alert=True)
+    _, action, raw = query.data.split(":")
+    ticket_id = int(raw)
+    tk = await db.ticket(ticket_id)
+    if not tk:
+        return await query.answer("Ticket not found.", show_alert=True)
+    if action == "back":
+        await query.answer()
+        return await safe(query.edit_message_text(
+            card_text(tk), parse_mode=ParseMode.HTML, reply_markup=kb.accept_reject(ticket_id)))
+
+    uid = tk["user_id"]
+    if action == "ban":
+        result = await safe(context.bot.ban_chat_member(cfg.main_group, uid))
+        verb = "Banned"
+        await db.delete_pending(cfg.main_group, uid)
+    else:
+        result = await safe(context.bot.restrict_chat_member(
+            cfg.main_group, uid, ChatPermissions.no_permissions()))
+        verb = "Muted"
+    if result is None:
+        return await query.answer("Action failed. Check the bot's admin rights.", show_alert=True)
+    await query.answer(f"✅ {verb} user {uid}.", show_alert=True)
+    await safe(query.edit_message_text(
+        card_text(tk) + f"\n\n{E.tg_emoji('✅', E.CHECK)} {verb} by @{esc(query.from_user.username or query.from_user.full_name)}",
+        parse_mode=ParseMode.HTML, reply_markup=kb.accept_reject(ticket_id)))
 
 
 def can_handle(context, tk: dict, user_id: int) -> bool:

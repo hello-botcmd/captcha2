@@ -78,6 +78,8 @@ def build(cfg, db) -> Application:
         app.add_handler(CommandHandler(name, func, filters=where))
 
     app.add_handler(CallbackQueryHandler(tickets.decide, pattern=r"^tk:(accept|reject):\d+$"))
+    app.add_handler(CallbackQueryHandler(tickets.mod_menu, pattern=r"^tk:mod:\d+$"))
+    app.add_handler(CallbackQueryHandler(tickets.mod_action, pattern=r"^tk:(ban|mute|back):\d+$"))
     app.add_handler(CallbackQueryHandler(owner.owner_callback, pattern=r"^own:"))
     app.add_handler(CallbackQueryHandler(menu.menu_callback))
     app.add_handler(ChatMemberHandler(captcha.on_member, ChatMemberHandler.CHAT_MEMBER))

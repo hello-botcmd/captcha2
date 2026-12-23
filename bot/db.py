@@ -17,6 +17,7 @@ class Database:
     def __init__(self, uri: str, name: str):
         self.client = AsyncMongoClient(uri, tz_aware=True)
         db = self.client[name]
+        self.db = db
         self.users = db.users
         self.tickets = db.tickets
         self.relay = db.relay          # admin-group message id -> ticket id
@@ -39,6 +40,8 @@ class Database:
         await self.pending.create_index("since")
         # IP verification stores a keyed hash only — never a user ID
         await self.used_ips.create_index("ip_hash", unique=True)
+        # Clear any legacy solved-user records from earlier deployments
+        await self.db.drop_collection("verified")
 
     # ---------- users ----------
     async def user(self, user_id: int) -> dict:
