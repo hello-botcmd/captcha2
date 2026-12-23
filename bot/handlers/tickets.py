@@ -1,4 +1,4 @@
-"""Ticket creation, accept/reject, two-way relay and closing."""
+"""Ticket creation, accept/reject, two-way relay, closing, feedback and /info."""
 from telegram import Update
 from telegram.constants import ParseMode
 from telegram.ext import ContextTypes
@@ -12,36 +12,62 @@ MAX_ISSUE = 3000
 TYPE_NAMES = {"mute": "Mute / Ban", "fraud": "Fraud / Scam", "other": "Other"}
 
 
+def code_of(tk: dict) -> str:
+    return tk.get("code") or f"#{tk['_id']}"
+
+
+def handle_name(admin) -> str:
+    return f"@{admin.username}" if admin.username else admin.full_name
+
+
 def card_text(tk: dict) -> str:
-    username = f"\nUsername: @{tk['username']}" if tk.get("username") else ""
-    return (f"🎫 <b>Ticket #{tk['_id']}</b>\n"
-            f"Issue: {TYPE_NAMES[tk['type']]}\n"
-            f"Time: {ist(tk['created_at'])}\n"
-            f"Name: {mention(tk['user_id'], tk['name'])}\n"
+    username = f"\nUsername: @{esc(tk['username'])}" if tk.get("username") else "\nUsername: -"
+    card = (f"🎫 <b>Ticket</b>\n\n"
+            f"Issue: {TYPE_NAMES[tk['type']]}\n\n"
+            f"Time: {ist(tk['created_at'])}\n\n"
+            f"Name: {mention(tk['user_id'], tk['name'])}\n\n"
             f"User ID: <code>{tk['user_id']}</code>{username}\n\n"
-            f"<b>Explanation:</b>\n{esc(tk['text'])}")
+            f"<b>Explanation:</b>\n\n{esc(tk['text'])}")
+    if tk.get("accepted_by"):
+        who = (mention(tk["accepted_by_id"], tk["accepted_by"])
+               if tk.get("accepted_by_id") else esc(tk["accepted_by"]))
+        card += f"\n\n✅ Accepted by {who}"
+    if tk.get("rejected_by"):
+        who = (mention(tk["rejected_by_id"], tk["rejected_by"])
+               if tk.get("rejected_by_id") else esc(tk["rejected_by"]))
+        card += f"\n\n❌ Rejected by {who}"
+    return card
 
 
 async def private_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Every non-command message sent to the bot in private."""
     msg, user = update.message, update.effective_user
-    db = context.bot_data["db"]
+    db, cfg = context.bot_data["db"], context.bot_data["cfg"]
     data = await db.user(user.id)
 
-    # Owner typing the ID of a new support admin
-    if data.get("state") == "add_admin" and user.id in context.bot_data["cfg"].owner_ids:
+    if data.get("state") == "add_admin" and user.id in cfg.owner_ids:
         from .owner import receive_admin_id
         return await receive_admin_id(update, context)
 
+    if data.get("state") == "set_timer" and user.id in cfg.owner_ids:
+        from .owner import receive_timer_minutes
+        return await receive_timer_minutes(update, context)
+
     lang = data.get("lang", "en")
+    if data.get("state") == "feedback":
+        return await save_feedback(update, context, data, lang)
+
     if data.get("state") == "issue":
         return await create_ticket(update, context, data["issue_type"], lang)
 
     tk = await db.active_ticket(user.id)
     if not tk:
-        return await msg.reply_text(t(lang, "use_menu"))
+        return await msg.reply_html(
+            t(lang, "welcome", name=esc(user.first_name)),
+            reply_markup=kb.main_menu(lang, cfg, user.id in cfg.owner_ids,
+                                      await is_staff(context, user.id)))
     if tk["status"] == "pending":
-        return await msg.reply_text(t(lang, "waiting", id=tk["_id"]))
+        return await msg.reply_html(t(lang, "waiting", code=code_of(tk)))
     await relay_to_admins(update, context, tk, lang)
 
 
@@ -50,7 +76,10 @@ async def create_ticket(update, context, issue_type: str, lang: str):
     db, cfg = context.bot_data["db"], context.bot_data["cfg"]
     text = msg.text or msg.caption or ("(attachment)" if msg.effective_attachment else None)
     if not text:
-        return await msg.reply_text(t(lang, "use_menu"))
+        return await msg.reply_html(
+            t(lang, "welcome", name=esc(user.first_name)),
+            reply_markup=kb.main_menu(lang, cfg, user.id in cfg.owner_ids,
+                                      await is_staff(context, user.id)))
     if len(text) > MAX_ISSUE:
         return await msg.reply_text(t(lang, "too_long"))
 
@@ -58,7 +87,7 @@ async def create_ticket(update, context, issue_type: str, lang: str):
     await db.set_user(user.id, state=None)
     if tk is None:
         active = await db.active_ticket(user.id)
-        return await msg.reply_html(t(lang, "has_active", id=active["_id"]))
+        return await msg.reply_html(t(lang, "has_active", code=code_of(active)))
 
     card = await safe(context.bot.send_message(
         cfg.admin_group, card_text(tk), parse_mode=ParseMode.HTML,
@@ -74,13 +103,13 @@ async def create_ticket(update, context, issue_type: str, lang: str):
         copy = await safe(msg.copy(cfg.admin_group, reply_to_message_id=card.message_id))
         if copy:
             await db.map_message(copy.message_id, tk["_id"])
-    await msg.reply_html(t(lang, "created", id=tk["_id"]))
+    await msg.reply_html(t(lang, "created", code=tk["code"]))
 
 
 async def relay_to_admins(update, context, tk: dict, lang: str):
     msg = update.message
     db, cfg = context.bot_data["db"], context.bot_data["cfg"]
-    header = f"👤 <b>#{tk['_id']}</b> {esc(tk['name'])}"
+    header = f"👤 <b>{code_of(tk)}</b> {esc(tk['name'])}"
     body = f"{header}\n{esc(msg.text)}" if msg.text and len(msg.text) <= 3900 else header
     head = await safe(context.bot.send_message(
         cfg.admin_group, body, parse_mode=ParseMode.HTML,
@@ -106,26 +135,27 @@ async def decide(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     _, action, raw = query.data.split(":")
     ticket_id = int(raw)
+    name = handle_name(admin)
     if action == "accept":
-        fields = {"status": "open", "accepted_at": now()}
+        fields = {"status": "open", "accepted_at": now(), "accepted_by": name,
+                  "accepted_by_id": admin.id, "admin_id": admin.id, "admin_name": admin.full_name}
     else:
-        fields = {"status": "rejected", "active": False, "closed_at": now()}
-    tk = await db.transition(ticket_id, "pending", admin_id=admin.id, admin_name=admin.full_name, **fields)
+        fields = {"status": "rejected", "active": False, "closed_at": now(),
+                  "rejected_by": name, "rejected_by_id": admin.id}
+    tk = await db.transition(ticket_id, "pending", **fields)
     if not tk:
         return await query.answer("Already handled.", show_alert=True)
     await query.answer()
 
-    verb = "✅ Accepted" if action == "accept" else "❌ Rejected"
-    await safe(query.edit_message_text(
-        card_text(tk) + f"\n\n{verb} by {mention(admin.id, admin.full_name)}", parse_mode=ParseMode.HTML))
+    await safe(query.edit_message_text(card_text(tk), parse_mode=ParseMode.HTML))
     lang = await db.lang(tk["user_id"])
     if action == "accept":
         await safe(context.bot.send_message(
-            tk["user_id"], t(lang, "accepted", id=ticket_id), parse_mode=ParseMode.HTML))
+            tk["user_id"], t(lang, "accepted", code=code_of(tk)), parse_mode=ParseMode.HTML))
     else:
         await safe(query.message.unpin())
         await safe(context.bot.send_message(
-            tk["user_id"], t(lang, "rejected", id=ticket_id), parse_mode=ParseMode.HTML,
+            tk["user_id"], t(lang, "rejected", code=code_of(tk)), parse_mode=ParseMode.HTML,
             reply_markup=kb.after_close(lang)))
 
 
@@ -147,7 +177,7 @@ async def admin_reply(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return await msg.reply_text("Only the admin handling this ticket (or an owner) can reply.")
 
     lang = await db.lang(tk["user_id"])
-    header = t(lang, "from_support", id=ticket_id)
+    header = t(lang, "from_support", code=code_of(tk))
     if msg.text:
         sent = await safe(context.bot.send_message(
             tk["user_id"], f"{header}\n{esc(msg.text)}"[:4096], parse_mode=ParseMode.HTML))
@@ -161,30 +191,121 @@ async def admin_reply(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def solved(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """/solved <id>, or /solved as a reply to any message of that ticket."""
+    """/solved <ticket id>, or /solved as a reply to any message of that ticket."""
     msg, admin = update.message, update.effective_user
     db, cfg = context.bot_data["db"], context.bot_data["cfg"]
-    ticket_id = parse_ticket_id(context.args[0]) if context.args else None
-    if ticket_id is None and msg.reply_to_message:
-        ticket_id = await db.ticket_for_message(msg.reply_to_message.message_id)
-    if ticket_id is None:
+    ref = parse_ticket_id(context.args[0]) if context.args else None
+    if ref is None and msg.reply_to_message:
+        ref = await db.ticket_for_message(msg.reply_to_message.message_id)
+    if ref is None:
         return await msg.reply_text("Use /solved <ticket id>, or reply to the ticket message with /solved")
 
-    tk = await db.ticket(ticket_id)
+    tk = await db.ticket(ref)
     if not tk or tk["status"] != "open":
-        return await msg.reply_text(f"#{ticket_id} is not an open ticket.")
+        return await msg.reply_text(f"{ref} is not an open ticket.")
     if not await is_staff(context, admin.id) or not can_handle(context, tk, admin.id):
         return await msg.reply_text("Only the admin handling this ticket (or an owner) can close it.")
-    if not await db.transition(ticket_id, "open", status="solved", active=False, closed_at=now()):
+    solved_by = handle_name(admin)
+    if not await db.transition(ticket_id=tk["_id"], from_status="open", status="solved",
+                               active=False, closed_at=now(), solved_by=solved_by,
+                               solved_by_id=admin.id):
         return
 
     if tk.get("card_id"):
         await safe(context.bot.unpin_chat_message(cfg.admin_group, message_id=tk["card_id"]))
     lang = await db.lang(tk["user_id"])
+    text = (t(lang, "closed", code=code_of(tk)) + "\n\n"
+            + t(lang, "feedback_prompt", code=code_of(tk)))
     await safe(context.bot.send_message(
-        tk["user_id"], t(lang, "closed", id=ticket_id), parse_mode=ParseMode.HTML,
-        reply_markup=kb.after_close(lang)))
-    await msg.reply_text(f"✅ Ticket #{ticket_id} closed.")
+        tk["user_id"], text, parse_mode=ParseMode.HTML,
+        reply_markup=kb.feedback_skip(lang)))
+    await db.set_user(tk["user_id"], state="feedback", feedback_ticket=tk["_id"])
+    await msg.reply_text(f"✅ Ticket {code_of(tk)} closed.")
+
+
+async def save_feedback(update, context, data: dict, lang: str):
+    msg = update.message
+    db, cfg = context.bot_data["db"], context.bot_data["cfg"]
+    ticket_id = data.get("feedback_ticket")
+    tk = await db.ticket(ticket_id) if ticket_id is not None else None
+    text = msg.text or msg.caption or ("(attachment)" if msg.effective_attachment else None)
+    if not text:
+        return await msg.reply_html(
+            t(lang, "feedback_prompt", code=code_of(tk) if tk else "-"),
+            reply_markup=kb.feedback_skip(lang))
+    if len(text) > 3000:
+        return await msg.reply_text(t(lang, "too_long"))
+    if tk:
+        await db.update_ticket(ticket_id, feedback=text[:3000])
+    await db.clear_user_state(msg.from_user.id)
+    await msg.reply_html(t(lang, "feedback_thanks"), reply_markup=kb.after_close(lang))
+    if tk:
+        await safe(context.bot.send_message(
+            cfg.admin_group,
+            f"💬 <b>Feedback for {code_of(tk)}</b>\n{esc(text[:3000])}",
+            parse_mode=ParseMode.HTML))
+
+
+async def skip_feedback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """/skip in private chat: skip the feedback prompt after a ticket closes."""
+    db = context.bot_data["db"]
+    uid = update.effective_user.id
+    data = await db.user(uid)
+    lang = data.get("lang", "en")
+    if data.get("state") != "feedback":
+        return await update.message.reply_html(
+            t(lang, "welcome", name=esc(update.effective_user.first_name)),
+            reply_markup=kb.main_menu(lang, context.bot_data["cfg"],
+                                      uid in context.bot_data["cfg"].owner_ids,
+                                      await is_staff(context, uid)))
+    await db.clear_user_state(uid)
+    await update.message.reply_html(t(lang, "feedback_skipped"),
+                                    reply_markup=kb.after_close(lang))
+
+
+async def skip_feedback_callback(query, context):
+    db = context.bot_data["db"]
+    uid = query.from_user.id
+    lang = await db.lang(uid)
+    await query.answer()
+    await db.clear_user_state(uid)
+    from .menu import show
+    await show(query, t(lang, "feedback_skipped"), kb.after_close(lang))
+
+
+async def info(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """/info <ticket id> in the admin group: full ticket details and who solved it."""
+    msg = update.message
+    db = context.bot_data["db"]
+    if not await is_staff(context, msg.from_user.id):
+        return
+    if not context.args:
+        return await msg.reply_text("Use /info <ticket id>, e.g. /info T-6F9D54")
+    ref = parse_ticket_id(context.args[0])
+    if ref is None:
+        return await msg.reply_text("Invalid ticket id. Use T-XXXXXX or the numeric id.")
+    tk = await db.ticket(ref)
+    if not tk:
+        return await msg.reply_text(f"Ticket {context.args[0]} not found.")
+    username = f"@{esc(tk['username'])}" if tk.get("username") else "-"
+    solved_by = f"@{esc(tk['solved_by'].lstrip('@'))}" if tk.get("solved_by") else "-"
+    accepted_by = f"@{esc(tk['accepted_by'].lstrip('@'))}" if tk.get("accepted_by") else "-"
+    lines = [
+        f"🎫 <b>Ticket {code_of(tk)}</b>",
+        "",
+        f"Issue: {TYPE_NAMES[tk['type']]}",
+        f"Status: {tk['status']}",
+        f"Time: {ist(tk['created_at'])}",
+        f"Name: {mention(tk['user_id'], tk['name'])}",
+        f"User ID: <code>{tk['user_id']}</code>",
+        f"Username: {username}",
+        f"Accepted by: {accepted_by}",
+        f"Solved by: {solved_by}",
+    ]
+    if tk.get("feedback"):
+        lines += ["", f"<b>Feedback:</b>\n{esc(tk['feedback'])}"]
+    lines += ["", "<b>Explanation:</b>", esc(tk["text"])]
+    await msg.reply_html("\n".join(lines))
 
 
 async def pending(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -197,7 +318,7 @@ async def pending(update: Update, context: ContextTypes.DEFAULT_TYPE):
         link = (f'<a href="{msg_link(cfg.admin_group, tk["card_id"])}">Open</a>'
                 if tk.get("card_id") else "-")
         when = ist(tk["created_at"]).replace(" IST", "")
-        rows.append(f"<code>#{tk['_id']}</code> | {when} | {link}")
+        rows.append(f"<code>{code_of(tk)}</code> | {when} | {link}")
     for i in range(0, len(rows), 40):
         await update.message.reply_html(
             f"<b>Pending tickets: {len(rows)}</b>\n<b>Ticket | Raised (IST) | Message</b>\n"

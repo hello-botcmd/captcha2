@@ -1,6 +1,6 @@
 # Group Help Bot
 
-Support tickets, English/Hindi menu, owner panel, web captcha (optional IP check) and group moderation.
+Support tickets with `T-XXXXXX` codes and feedback, English/Hindi menu, owner panel, web captcha (optional IP check) and group moderation.
 
 ## Layout
 ```
@@ -38,6 +38,10 @@ python -m bot
 ## Captcha
 Set the mode in /start → Owner Controls → Captcha (default: OFF).
 
+Every member who joins while captcha is on must solve it — solved users are never stored or exempted.
+Set the auto-kick timer in /start → Owner Controls → Auto kick timer (default: 5 minutes);
+unverified joiners are kicked automatically when the timer expires.
+
 The server needs a public **HTTPS** URL (`BASE_URL`). Example Caddy config:
 ```
 captcha.example.com {
@@ -49,22 +53,26 @@ or lets users fake their IP. With a proxy, don't expose port 8080 to the interne
 
 **IP check limits:** many mobile users share one public IP (carrier NAT), and so do families and hostels,
 so some real people will be blocked. VPN users can get around it. Blocked attempts are reported to the
-admin group, where `/approve <user_id>` lets the person in. IPs are stored only as keyed hashes.
+admin group as `To allow user id: /approve <user_id>`, which lets that person in. Only keyed IP hashes
+are stored — never the user IDs of people who solved the captcha.
 
 ## Commands
 | Where | Command | Who |
 |---|---|---|
-| Private | /start, /help | everyone |
+| Private | /start, /help, /skip | everyone |
 | Main group | /report (reply, or `user_id reason`) | everyone |
 | Main group | /ban, /unban, /del | group admins with that right |
 | Admin group | reply to a ticket message | handling admin or owner |
-| Admin group | /solved (`id` or reply) | handling admin or owner |
+| Admin group | /solved (`T-XXXXXX` or reply) | handling admin or owner |
+| Admin group | /info `T-XXXXXX` | owners and support admins |
 | Admin group | /pending, /stats, /adminlist | admin group members |
 | Admin group | /approve `user_id` | owners and support admins |
 
 ## Behaviour to know
 - A user can have only one active ticket at a time, so chat messages always go to the right one.
+- Tickets use six-character hex codes like `T-6F9D54`.
 - Admins reply by using Telegram's **Reply** on any message of that ticket.
-- Only members who join after captcha is turned on are checked.
-- If someone misses the private verify prompt, sending /start to the bot shows the link again.
+- When a ticket is closed, the user writes feedback or sends /skip, then gets **Raise Another Ticket** and **My Tickets**.
+- Owners and appointed support admins see **My Solved Tickets** in the private menu (ticket ID and date only); `/info T-XXXXXX` shows full details including who solved it.
+- If someone misses the ephemeral verify prompt, sending /start to the bot shows the link again.
 - Ephemeral delivery is not guaranteed by Telegram.

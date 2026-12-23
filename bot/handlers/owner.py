@@ -1,8 +1,9 @@
-"""Owner panel: support admins and captcha mode."""
+"""Owner panel: support admins, captcha mode and auto-kick timer."""
 from telegram import Update
 from telegram.ext import ContextTypes
 
 from .. import keyboards as kb
+from ..i18n import t
 from ..utils import esc, safe
 from .captcha import release_all
 from .menu import show
@@ -15,12 +16,13 @@ async def owner_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if uid not in cfg.owner_ids or query.message.chat.type != "private":
         return await query.answer("Owners only.", show_alert=True)
     await query.answer()
-    await db.set_user(uid, state=None)
+    await db.clear_user_state(uid)
     parts = query.data.split(":")
     action = parts[1]
 
     if action == "panel":
-        await show(query, "👑 <b>Owner panel</b>", kb.owner_panel())
+        minutes = await db.kick_timer()
+        await show(query, t("en", "owner_title", minutes=minutes), kb.owner_panel(minutes))
     elif action == "add":
         await db.set_user(uid, state="add_admin")
         await show(query, "Send the numeric user ID of the new support admin.",
@@ -38,7 +40,18 @@ async def owner_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if parts[2] == "off":
                 await release_all(context)
         mode = await db.captcha_mode()
-        await show(query, f"🧩 <b>Captcha</b>\nCurrent mode: <b>{mode.upper()}</b>", kb.captcha_panel(mode))
+        await show(query, t("en", "captcha_title", mode=mode.upper()), kb.captcha_panel(mode))
+    elif action == "timer":
+        minutes = await db.kick_timer()
+        await show(query, t("en", "timer_title", minutes=minutes), kb.timer_panel(minutes))
+    elif action == "timeset" and parts[2].isdigit():
+        minutes = max(1, min(1440, int(parts[2])))
+        await db.set_kick_timer(minutes)
+        await show(query, t("en", "timer_title", minutes=minutes), kb.timer_panel(minutes))
+    elif action == "timercustom":
+        await db.set_user(uid, state="set_timer")
+        await show(query, "Send the number of minutes (1–1440) for the auto-kick timer.",
+                   kb.Markup([kb.back("en", "own:timer")]))
 
 
 async def receive_admin_id(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -54,7 +67,20 @@ async def receive_admin_id(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await db.set_user(msg.from_user.id, state=None)
     warn = "" if member and member.status not in ("left", "kicked") else \
         "\n⚠️ This user is not in the admin group yet. Add them so they can see tickets."
-    await msg.reply_html(f"✅ Added <b>{esc(name)}</b> as support admin.{warn}", reply_markup=kb.owner_panel())
+    await msg.reply_html(f"✅ Added <b>{esc(name)}</b> as support admin.{warn}",
+                         reply_markup=kb.owner_panel(await db.kick_timer()))
+
+
+async def receive_timer_minutes(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    msg, db = update.message, context.bot_data["db"]
+    raw = (msg.text or "").strip()
+    if not raw.isdigit() or not 1 <= int(raw) <= 1440:
+        return await msg.reply_text("Send a whole number of minutes between 1 and 1440.")
+    minutes = int(raw)
+    await db.set_kick_timer(minutes)
+    await db.clear_user_state(msg.from_user.id)
+    await msg.reply_html(t("en", "timer_title", minutes=minutes),
+                         reply_markup=kb.timer_panel(minutes))
 
 
 async def adminlist(update: Update, context: ContextTypes.DEFAULT_TYPE):

@@ -1,45 +1,71 @@
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup as Markup
 
+from . import emojis as E
 from .i18n import t
+from .utils import IST
 
 # Button styles: "success" = green, "danger" = red, "primary" = blue
 GREEN, RED, BLUE = "success", "danger", "primary"
 
 
-def Btn(text, data=None, style=None, url=None):
-    return InlineKeyboardButton(text, callback_data=data, url=url, style=style)
+def Btn(text, data=None, style=None, url=None, icon=None):
+    return InlineKeyboardButton(text, callback_data=data, url=url, style=style,
+                                icon_custom_emoji_id=icon)
 
 
 def back(lang, data="menu"):
-    return [Btn(t(lang, "back"), data, RED)]
+    return [Btn(t(lang, "back"), data, RED, icon=E.BACK)]
 
 
-def main_menu(lang, is_owner):
+def main_menu(lang, cfg, is_owner, is_staff=False):
     rows = [
-        [Btn(t(lang, "support"), "support", BLUE)],
-        [Btn(t(lang, "language"), "lang"), Btn(t(lang, "help"), "help")],
-        [Btn(t(lang, "channel"), "link:channel"), Btn(t(lang, "group"), "link:group")],
+        [Btn(t(lang, "support"), "support", BLUE, icon=E.SUPPORT)],
+        [Btn(t(lang, "language"), "lang", GREEN, icon=E.GLOBE),
+         Btn(t(lang, "help"), "help", GREEN, icon=E.QUESTION)],
+        [Btn(t(lang, "channel"), style=RED, url=cfg.channel_link, icon=E.CHANNEL)],
+        [Btn(t(lang, "group"), style=RED, url=cfg.group_link, icon=E.GROUP)],
     ]
+    if is_staff:
+        rows.append([Btn(t(lang, "my_solved"), "solvedmine:0", BLUE, icon=E.FOLDER)])
     if is_owner:
-        rows.append([Btn(t(lang, "owner"), "own:panel", RED)])
+        rows.append([Btn(t(lang, "owner"), "own:panel", RED, icon=E.CROWN)])
     return Markup(rows)
 
 
 def support(lang):
-    return Markup([[Btn(t(lang, "raise"), "raise", BLUE), Btn(t(lang, "mine"), "mine:0")], back(lang)])
+    return Markup([
+        [Btn(t(lang, "raise"), "raise", BLUE, icon=E.MEMO),
+         Btn(t(lang, "mine"), "mine:0", BLUE, icon=E.TICKET)],
+        back(lang),
+    ])
 
 
 def issue_types(lang):
-    return Markup([[Btn(t(lang, f"t_{k}"), f"type:{k}")] for k in ("mute", "fraud", "other")]
-                  + [back(lang, "support")])
+    return Markup([
+        [Btn(t(lang, "t_mute"), "type:mute", BLUE, icon=E.MUTE)],
+        [Btn(t(lang, "t_fraud"), "type:fraud", BLUE, icon=E.FRAUD)],
+        [Btn(t(lang, "t_other"), "type:other", BLUE, icon=E.PIN)],
+        back(lang, "support"),
+    ])
 
 
 def language(lang):
-    return Markup([[Btn("English", "setlang:en", GREEN), Btn("हिन्दी", "setlang:hi", GREEN)], back(lang)])
+    return Markup([
+        [Btn("English", "setlang:en", GREEN, icon=E.ENGLISH),
+         Btn("हिन्दी", "setlang:hi", GREEN, icon=E.HINDI)],
+        back(lang),
+    ])
 
 
 def after_close(lang):
-    return Markup([[Btn(t(lang, "another"), "raise", BLUE)], [Btn(t(lang, "mine"), "mine:0")]])
+    return Markup([
+        [Btn(t(lang, "another"), "raise", BLUE, icon=E.MEMO)],
+        [Btn(t(lang, "mine"), "mine:0", BLUE, icon=E.TICKET)],
+    ])
+
+
+def feedback_skip(lang):
+    return Markup([[Btn("⏭ /skip", "fb:skip", BLUE)]])
 
 
 def accept_reject(ticket_id):
@@ -47,10 +73,12 @@ def accept_reject(ticket_id):
                     Btn("❌ Reject", f"tk:reject:{ticket_id}", RED)]])
 
 
-def owner_panel():
+def owner_panel(minutes):
     return Markup([
-        [Btn("➕ Add admin", "own:add", GREEN), Btn("➖ Remove admin", "own:remove", RED)],
-        [Btn("🧩 Captcha", "own:captcha", BLUE)],
+        [Btn("➕ Add admin", "own:add", GREEN, icon=E.ADD_ADMIN),
+         Btn("➖ Remove admin", "own:remove", RED, icon=E.REMOVE_ADMIN)],
+        [Btn("🧩 Captcha", "own:captcha", BLUE, icon=E.MEMO)],
+        [Btn(f"⏰ Auto kick timer ({minutes}m)", "own:timer", BLUE, icon=E.TIMER)],
         back("en"),
     ])
 
@@ -64,3 +92,31 @@ def captcha_panel(mode):
         [Btn(label("Captcha + IP check", "ip"), "own:mode:ip", GREEN)],
         back("en", "own:panel"),
     ])
+
+
+def timer_panel(minutes):
+    presets = (1, 2, 5, 10, 15, 30)
+    rows = [[Btn(f"⏰ {m} min", f"own:timeset:{m}",
+                 GREEN if m == minutes else BLUE, icon=E.TIMER) for m in presets[:3]],
+            [Btn(f"⏰ {m} min", f"own:timeset:{m}",
+                 GREEN if m == minutes else BLUE, icon=E.TIMER) for m in presets[3:]],
+            [Btn("✏️ Custom minutes", "own:timercustom", BLUE, icon=E.MEMO)],
+            back("en", "own:panel")]
+    return Markup(rows)
+
+
+def solved_tickets(lang, tickets, page, total, title_key):
+    rows = []
+    for tk in tickets:
+        date = (tk.get("closed_at") or tk["created_at"]).astimezone(IST).strftime("%d %b %Y")
+        label = f"{tk['code']} · {date}"
+        rows.append([Btn(label, f"solvedtk:{tk['_id']}:{page}", BLUE, icon=E.TICKET)])
+    nav = []
+    if page > 0:
+        nav.append(Btn("⬅️", f"solvedmine:{page - 1}", BLUE))
+    if (page + 1) * 8 < total:
+        nav.append(Btn("➡️", f"solvedmine:{page + 1}", BLUE))
+    if nav:
+        rows.append(nav)
+    rows.append(back(lang, "menu"))
+    return Markup(rows)

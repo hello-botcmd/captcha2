@@ -1,8 +1,12 @@
 """All MongoDB access lives here."""
+import secrets
 from datetime import datetime, timezone
 
 from pymongo import AsyncMongoClient, ReturnDocument
 from pymongo.errors import DuplicateKeyError
+
+HEX = "0123456789ABCDEF"
+DEFAULT_KICK_MINUTES = 5
 
 
 def now() -> datetime:
@@ -20,7 +24,7 @@ class Database:
         self.settings = db.settings
         self.counters = db.counters
         self.pending = db.pending      # members waiting for captcha
-        self.verified = db.verified
+        self.used_ips = db.used_ips    # keyed IP hashes only, no user IDs
 
     async def init(self):
         # One active (pending/open) ticket per user
@@ -28,12 +32,13 @@ class Database:
             "user_id", unique=True, partialFilterExpression={"active": True})
         await self.tickets.create_index([("user_id", 1), ("_id", -1)])
         await self.tickets.create_index("created_at")
+        await self.tickets.create_index("code", unique=True, sparse=True)
+        await self.tickets.create_index("solved_by_id")
         await self.pending.create_index("token", unique=True)
         await self.pending.create_index("user_id")
-        # One account per IP per chat (only for IP-verified records)
-        await self.verified.create_index(
-            [("chat_id", 1), ("ip_hash", 1)], unique=True,
-            partialFilterExpression={"ip_hash": {"$type": "string"}})
+        await self.pending.create_index("since")
+        # IP verification stores a keyed hash only — never a user ID
+        await self.used_ips.create_index("ip_hash", unique=True)
 
     # ---------- users ----------
     async def user(self, user_id: int) -> dict:
@@ -41,6 +46,11 @@ class Database:
 
     async def set_user(self, user_id: int, **fields):
         await self.users.update_one({"_id": user_id}, {"$set": fields}, upsert=True)
+
+    async def clear_user_state(self, user_id: int):
+        await self.users.update_one(
+            {"_id": user_id},
+            {"$set": {"state": None}, "$unset": {"feedback_ticket": ""}}, upsert=True)
 
     async def lang(self, user_id: int) -> str:
         return (await self.user(user_id)).get("lang", "en")
@@ -67,25 +77,44 @@ class Database:
     async def set_captcha_mode(self, mode: str):
         await self.settings.update_one({"_id": "captcha"}, {"$set": {"mode": mode}}, upsert=True)
 
+    async def kick_timer(self) -> int:
+        doc = await self.settings.find_one({"_id": "auto_kick"})
+        return int(doc["minutes"]) if doc else DEFAULT_KICK_MINUTES
+
+    async def set_kick_timer(self, minutes: int):
+        await self.settings.update_one(
+            {"_id": "auto_kick"}, {"$set": {"minutes": minutes}}, upsert=True)
+
     # ---------- tickets ----------
     async def create_ticket(self, user, issue_type: str, text: str) -> dict | None:
         """Returns None if the user already has an active ticket."""
         counter = await self.counters.find_one_and_update(
             {"_id": "ticket"}, {"$inc": {"seq": 1}},
             upsert=True, return_document=ReturnDocument.AFTER)
-        ticket = {
-            "_id": 1000 + counter["seq"], "user_id": user.id, "name": user.full_name,
-            "username": user.username, "type": issue_type, "text": text,
-            "status": "pending", "active": True, "created_at": now(), "history": [],
-        }
-        try:
-            await self.tickets.insert_one(ticket)
-        except DuplicateKeyError:
-            return None
-        return ticket
+        for _ in range(8):
+            ticket = {
+                "_id": 1000 + counter["seq"],
+                "code": "T-" + "".join(secrets.choice(HEX) for _ in range(6)),
+                "user_id": user.id, "name": user.full_name,
+                "username": user.username, "type": issue_type, "text": text,
+                "status": "pending", "active": True, "created_at": now(), "history": [],
+            }
+            try:
+                await self.tickets.insert_one(ticket)
+                return ticket
+            except DuplicateKeyError:
+                if await self.tickets.find_one({"user_id": user.id, "active": True}):
+                    return None
+        return None
 
-    async def ticket(self, ticket_id: int) -> dict | None:
-        return await self.tickets.find_one({"_id": ticket_id})
+    async def ticket(self, ref: int | str) -> dict | None:
+        """Look up a ticket by numeric _id or by its T-XXXXXX code."""
+        if isinstance(ref, str):
+            return await self.tickets.find_one({"code": ref.upper()})
+        return await self.tickets.find_one({"_id": ref})
+
+    async def ticket_by_code(self, code: str) -> dict | None:
+        return await self.tickets.find_one({"code": code.upper()})
 
     async def active_ticket(self, user_id: int) -> dict | None:
         return await self.tickets.find_one({"user_id": user_id, "active": True})
@@ -111,6 +140,17 @@ class Database:
         cur = self.tickets.find({"user_id": user_id}).sort("_id", -1).skip(skip).limit(limit)
         return await cur.to_list(None)
 
+    async def solved_tickets_by(self, staff_id: int, skip: int, limit: int) -> list:
+        query = {"status": "solved", "$or": [
+            {"solved_by_id": staff_id}, {"solved_by_id": {"$exists": False}, "admin_id": staff_id}]}
+        cur = self.tickets.find(query).sort("_id", -1).skip(skip).limit(limit)
+        return await cur.to_list(None)
+
+    async def count_solved_by(self, staff_id: int) -> int:
+        query = {"status": "solved", "$or": [
+            {"solved_by_id": staff_id}, {"solved_by_id": {"$exists": False}, "admin_id": staff_id}]}
+        return await self.tickets.count_documents(query)
+
     async def count_tickets(self, query: dict | None = None) -> int:
         return await self.tickets.count_documents(query or {})
 
@@ -131,25 +171,26 @@ class Database:
     async def all_pending(self) -> list:
         return await self.pending.find({}).to_list(None)
 
+    async def old_pending(self, cutoff: datetime) -> list:
+        return await self.pending.find({"since": {"$lte": cutoff}}).to_list(None)
+
     async def save_pending(self, chat_id: int, user_id: int, **fields):
         await self.pending.update_one(
             {"_id": f"{chat_id}:{user_id}"},
-            {"$set": {"chat_id": chat_id, "user_id": user_id, **fields}}, upsert=True)
+            {"$set": {"chat_id": chat_id, "user_id": user_id, **fields},
+             "$setOnInsert": {"since": now()}}, upsert=True)
 
     async def delete_pending(self, chat_id: int, user_id: int):
         await self.pending.delete_one({"_id": f"{chat_id}:{user_id}"})
 
-    async def is_verified(self, chat_id: int, user_id: int) -> bool:
-        return await self.verified.find_one({"_id": f"{chat_id}:{user_id}"}) is not None
+    # ---------- IP verification (keyed hashes only, never user IDs) ----------
+    async def ip_used(self, ip_hash: str) -> bool:
+        return await self.used_ips.find_one({"ip_hash": ip_hash}) is not None
 
-    async def mark_verified(self, chat_id: int, user_id: int, ip_hash: str | None = None) -> bool:
-        """False when the IP already belongs to another account."""
-        fields = {"chat_id": chat_id, "user_id": user_id, "at": now()}
-        if ip_hash:
-            fields["ip_hash"] = ip_hash
+    async def mark_ip(self, ip_hash: str) -> bool:
+        """False when the IP hash was already recorded by another verification."""
         try:
-            await self.verified.update_one(
-                {"_id": f"{chat_id}:{user_id}"}, {"$set": fields}, upsert=True)
+            await self.used_ips.insert_one({"_id": ip_hash, "ip_hash": ip_hash, "at": now()})
         except DuplicateKeyError:
             return False
         return True

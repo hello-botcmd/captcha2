@@ -37,6 +37,12 @@ async def is_staff(context, user_id: int) -> bool:
             or await context.bot_data["db"].is_support_admin(user_id))
 
 
-def parse_ticket_id(raw: str) -> int | None:
-    raw = raw.strip().upper().lstrip("#T-")
+def parse_ticket_id(raw: str) -> int | str | None:
+    """Accept T-6F9D54, #T-6F9D54, 6F9D54, or a legacy numeric ticket id."""
+    raw = raw.strip().upper().lstrip("#")
+    prefixed = raw.startswith("T-")
+    if prefixed:
+        raw = raw[2:]
+    if len(raw) == 6 and all(c in "0123456789ABCDEF" for c in raw) and (prefixed or not raw.isdigit()):
+        return "T-" + raw
     return int(raw) if raw.isdigit() else None

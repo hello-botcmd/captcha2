@@ -1,3 +1,4 @@
+import asyncio
 import logging
 
 from telegram import BotCommand, BotCommandScopeAllPrivateChats, BotCommandScopeChat, Update
@@ -7,6 +8,7 @@ from telegram.ext import (Application, CallbackQueryHandler, ChatMemberHandler,
 from . import config
 from .db import Database
 from .handlers import captcha, menu, moderation, owner, tickets
+from .utils import log
 from .web import server
 
 
@@ -15,22 +17,38 @@ async def post_init(app: Application):
     await app.bot_data["db"].init()
     app.bot_data["web"] = await server.start(app)
 
+    async def kick_loop():
+        await asyncio.sleep(10)  # give join updates a moment on startup
+        while True:
+            try:
+                await captcha.auto_kick_job(app)
+            except Exception:
+                log.exception("Auto-kick job failed")
+            await asyncio.sleep(30)
+
+    app.bot_data["kick_task"] = asyncio.create_task(kick_loop())
+
     def cmds(*pairs):
         return [BotCommand(c, d) for c, d in pairs]
 
     await app.bot.set_my_commands(
-        cmds(("start", "Main menu"), ("help", "Help")), scope=BotCommandScopeAllPrivateChats())
+        cmds(("start", "Main menu"), ("help", "Help"), ("skip", "Skip feedback")),
+        scope=BotCommandScopeAllPrivateChats())
     await app.bot.set_my_commands(
         cmds(("report", "Report a user or message"), ("ban", "Ban (admins)"),
              ("unban", "Unban (admins)"), ("del", "Delete a message (admins)")),
         scope=BotCommandScopeChat(cfg.main_group))
     await app.bot.set_my_commands(
-        cmds(("pending", "Pending tickets"), ("stats", "Ticket stats"), ("solved", "Close a ticket"),
-             ("adminlist", "Support admins"), ("approve", "Verify a user by hand")),
+        cmds(("pending", "Pending tickets"), ("stats", "Ticket stats"),
+             ("solved", "Close a ticket"), ("info", "Ticket details"),
+             ("adminlist", "Support admins"), ("approve", "Allow a user by ID")),
         scope=BotCommandScopeChat(cfg.admin_group))
 
 
 async def post_shutdown(app: Application):
+    task = app.bot_data.get("kick_task")
+    if task:
+        task.cancel()
     if "web" in app.bot_data:
         await app.bot_data["web"].cleanup()
     await app.bot_data["db"].client.close()
@@ -48,9 +66,11 @@ def build(cfg, db) -> Application:
 
     for name, func, where in (
         ("start", menu.start, private), ("help", menu.help_cmd, private),
+        ("skip", tickets.skip_feedback, private),
         ("report", moderation.report, main), ("ban", moderation.ban, main),
         ("unban", moderation.unban, main), ("del", moderation.delete, main),
         ("solved", tickets.solved, admin), ("pending", tickets.pending, admin),
+        ("info", tickets.info, admin),
         ("stats", moderation.stats, admin), ("adminlist", owner.adminlist, admin),
         ("approve", captcha.approve, admin),
     ):
