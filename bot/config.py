@@ -5,11 +5,11 @@ from dataclasses import dataclass
 BOT_TOKEN = "9137694764:AAG7VISV9eRzJxWP8YlRv1E8FN_gnT2-dH8"
 MONGO_URI = "mongodb+srv://nexacoders2_db_user:dxYh7QOdHvH6OVdd@cluster0.f4qxcbk.mongodb.net/?appName=Cluster0"
 MONGO_DB = "group_help_bot"
-OWNER_IDS = "111111111,222222222"
-MAIN_GROUP_ID = -1001111111111
-ADMIN_GROUP_ID = -1002222222222
-CHANNEL_LINK = "https://t.me/your_channel"
-GROUP_LINK = "https://t.me/your_group"
+OWNER_IDS = "8760574602"
+MAIN_GROUP_ID = -1003956889001
+ADMIN_GROUP_ID = -1005752199607
+CHANNEL_LINK = "https://t.me/vlrnetwork"
+GROUP_LINK = "https://t.me/nftvaultz"
 BASE_URL = "https://cap-3b74a7da072f.herokuapp.com"
 WEB_HOST = "0.0.0.0"
 WEB_PORT = 8080
