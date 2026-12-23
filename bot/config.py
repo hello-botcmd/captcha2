@@ -35,7 +35,7 @@ def load() -> Config:
         group_link=env["GROUP_LINK"],
         base_url=env["BASE_URL"].rstrip("/"),
         web_host=env.get("WEB_HOST", "0.0.0.0"),
-        web_port=int(env.get("WEB_PORT", "8080")),
+        web_port=int(env.get("PORT") or env.get("WEB_PORT", "8080")),
         proxy_hops=int(env.get("TRUSTED_PROXY_HOPS", "0")),
         secret_key=env["SECRET_KEY"],
     )
