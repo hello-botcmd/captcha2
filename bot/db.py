@@ -72,7 +72,7 @@ class Database:
     # ---------- settings ----------
     async def captcha_mode(self) -> str:
         doc = await self.settings.find_one({"_id": "captcha"})
-        return doc["mode"] if doc else "off"
+        return doc["mode"] if doc else "simple"
 
     async def set_captcha_mode(self, mode: str):
         await self.settings.update_one({"_id": "captcha"}, {"$set": {"mode": mode}}, upsert=True)

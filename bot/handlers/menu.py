@@ -4,6 +4,7 @@ from telegram.constants import ParseMode
 from telegram.error import BadRequest
 from telegram.ext import ContextTypes
 
+from .. import emojis as E
 from .. import keyboards as kb
 from ..i18n import t
 from ..utils import esc, is_staff, ist
@@ -50,9 +51,9 @@ async def ticket_list(query, context, page: int):
         rows.append([kb.Btn(label, f"view:{tk['_id']}:{page}", kb.GREEN if solved else kb.RED)])
     nav = []
     if page > 0:
-        nav.append(kb.Btn("⬅️", f"mine:{page - 1}", kb.BLUE))
+        nav.append(kb.Btn("‹", f"mine:{page - 1}", kb.BLUE, icon=E.LEFT))
     if (page + 1) * PAGE < total:
-        nav.append(kb.Btn("➡️", f"mine:{page + 1}", kb.BLUE))
+        nav.append(kb.Btn("›", f"mine:{page + 1}", kb.BLUE, icon=E.RIGHT))
     if nav:
         rows.append(nav)
     rows.append(kb.back(lang, "support"))

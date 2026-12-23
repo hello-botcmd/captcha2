@@ -36,7 +36,7 @@ python -m bot
 ```
 
 ## Captcha
-Set the mode in /start → Owner Controls → Captcha (default: OFF).
+Set the mode in /start → Owner Controls → Captcha (default: ON, simple).
 
 Every member who joins while captcha is on must solve it — solved users are never stored or exempted.
 Set the auto-kick timer in /start → Owner Controls → Auto kick timer (default: 5 minutes);

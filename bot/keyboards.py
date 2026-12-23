@@ -22,11 +22,11 @@ def main_menu(lang, cfg, is_owner, is_staff=False):
         [Btn(t(lang, "support"), "support", BLUE, icon=E.SUPPORT)],
         [Btn(t(lang, "language"), "lang", GREEN, icon=E.GLOBE),
          Btn(t(lang, "help"), "help", GREEN, icon=E.QUESTION)],
-        [Btn(t(lang, "channel"), style=RED, url=cfg.channel_link, icon=E.CHANNEL)],
-        [Btn(t(lang, "group"), style=RED, url=cfg.group_link, icon=E.GROUP)],
+        [Btn(t(lang, "channel"), style=RED, url=cfg.channel_link, icon=E.CHANNEL),
+         Btn(t(lang, "group"), style=RED, url=cfg.group_link, icon=E.GROUP)],
     ]
     if is_staff:
-        rows.append([Btn(t(lang, "my_solved"), "solvedmine:0", BLUE, icon=E.FOLDER)])
+        rows.append([Btn(t(lang, "my_solved"), "solvedmine:0", BLUE, icon=E.SOLVED_FOLDER)])
     if is_owner:
         rows.append([Btn(t(lang, "owner"), "own:panel", RED, icon=E.CROWN)])
     return Markup(rows)
@@ -65,42 +65,44 @@ def after_close(lang):
 
 
 def feedback_skip(lang):
-    return Markup([[Btn("⏭ /skip", "fb:skip", BLUE)]])
+    return Markup([[Btn("/skip", "fb:skip", BLUE, icon=E.SKIP)]])
 
 
 def accept_reject(ticket_id):
-    return Markup([[Btn("✅ Accept", f"tk:accept:{ticket_id}", GREEN),
-                    Btn("❌ Reject", f"tk:reject:{ticket_id}", RED)]])
+    return Markup([[Btn("Accept", f"tk:accept:{ticket_id}", GREEN, icon=E.CHECK),
+                    Btn("Reject", f"tk:reject:{ticket_id}", RED, icon=E.CROSS)]])
 
 
 def owner_panel(minutes):
     return Markup([
-        [Btn("➕ Add admin", "own:add", GREEN, icon=E.ADD_ADMIN),
-         Btn("➖ Remove admin", "own:remove", RED, icon=E.REMOVE_ADMIN)],
-        [Btn("🧩 Captcha", "own:captcha", BLUE, icon=E.MEMO)],
-        [Btn(f"⏰ Auto kick timer ({minutes}m)", "own:timer", BLUE, icon=E.TIMER)],
+        [Btn("Add admin", "own:add", GREEN, icon=E.ADD_ADMIN),
+         Btn("Remove admin", "own:remove", RED, icon=E.REMOVE_ADMIN)],
+        [Btn("Captcha", "own:captcha", BLUE, icon=E.PUZZLE)],
+        [Btn(f"Auto kick timer ({minutes}m)", "own:timer", BLUE, icon=E.TIMER)],
         back("en"),
     ])
 
 
 def captcha_panel(mode):
-    def label(text, key):
-        return f"✅ {text}" if mode == key else text
+    def row(text, key, icon):
+        active = mode == key
+        return [Btn(("Active: " if active else "") + text, f"own:mode:{key}",
+                    GREEN if active else RED, icon=icon)]
     return Markup([
-        [Btn(label("Captcha OFF", "off"), "own:mode:off", RED)],
-        [Btn(label("Captcha only", "simple"), "own:mode:simple", GREEN)],
-        [Btn(label("Captcha + IP check", "ip"), "own:mode:ip", GREEN)],
+        row("Captcha OFF", "off", E.CROSS),
+        row("Captcha only", "simple", E.CHECK),
+        row("Captcha + IP check", "ip", E.SHIELD),
         back("en", "own:panel"),
     ])
 
 
 def timer_panel(minutes):
     presets = (1, 2, 5, 10, 15, 30)
-    rows = [[Btn(f"⏰ {m} min", f"own:timeset:{m}",
-                 GREEN if m == minutes else BLUE, icon=E.TIMER) for m in presets[:3]],
-            [Btn(f"⏰ {m} min", f"own:timeset:{m}",
-                 GREEN if m == minutes else BLUE, icon=E.TIMER) for m in presets[3:]],
-            [Btn("✏️ Custom minutes", "own:timercustom", BLUE, icon=E.MEMO)],
+    rows = [[Btn(f"{m} min" + (" (current)" if m == minutes else ""),
+                 f"own:timeset:{m}", BLUE, icon=E.TIMER) for m in presets[:3]],
+            [Btn(f"{m} min" + (" (current)" if m == minutes else ""),
+                 f"own:timeset:{m}", BLUE, icon=E.TIMER) for m in presets[3:]],
+            [Btn("Custom minutes", "own:timercustom", BLUE, icon=E.EDIT)],
             back("en", "own:panel")]
     return Markup(rows)
 
@@ -109,13 +111,13 @@ def solved_tickets(lang, tickets, page, total, title_key):
     rows = []
     for tk in tickets:
         date = (tk.get("closed_at") or tk["created_at"]).astimezone(IST).strftime("%d %b %Y")
-        label = f"{tk['code']} · {date}"
-        rows.append([Btn(label, f"solvedtk:{tk['_id']}:{page}", BLUE, icon=E.TICKET)])
+        rows.append([Btn(f"{tk['code']} · {date}", f"solvedtk:{tk['_id']}:{page}",
+                         BLUE, icon=E.TICKET)])
     nav = []
     if page > 0:
-        nav.append(Btn("⬅️", f"solvedmine:{page - 1}", BLUE))
+        nav.append(Btn("‹", f"solvedmine:{page - 1}", BLUE, icon=E.LEFT))
     if (page + 1) * 8 < total:
-        nav.append(Btn("➡️", f"solvedmine:{page + 1}", BLUE))
+        nav.append(Btn("›", f"solvedmine:{page + 1}", BLUE, icon=E.RIGHT))
     if nav:
         rows.append(nav)
     rows.append(back(lang, "menu"))

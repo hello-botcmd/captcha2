@@ -2,6 +2,7 @@
 from telegram import Update
 from telegram.ext import ContextTypes
 
+from .. import emojis as E
 from .. import keyboards as kb
 from ..i18n import t
 from ..utils import esc, safe
@@ -31,7 +32,8 @@ async def owner_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if action == "del":
             await db.remove_admin(int(parts[2]))
         admins = await db.list_admins()
-        rows = [[kb.Btn(f"➖ {a['name']} ({a['_id']})", f"own:del:{a['_id']}", kb.RED)] for a in admins]
+        rows = [[kb.Btn(f"{a['name']} ({a['_id']})", f"own:del:{a['_id']}", kb.RED,
+                        icon=E.REMOVE_ADMIN)] for a in admins]
         rows.append(kb.back("en", "own:panel"))
         await show(query, "Tap an admin to remove:" if admins else "No support admins yet.", kb.Markup(rows))
     elif action in ("captcha", "mode"):

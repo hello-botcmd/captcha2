@@ -12,28 +12,28 @@ TEXTS = {
             "• <b>Channel &amp; Group</b> — tap to open them directly\n\n"
             "<i>Choose an option below to get started.</i>"
         ),
-        "support": f"{tg_emoji('📞', SUPPORT)} Support",
-        "language": f"{tg_emoji('🌐', GLOBE)} Language",
-        "help": f"{tg_emoji('❓', QUESTION)} Help",
-        "channel": "📢 Channel",
-        "group": "👥 Group Chat",
-        "back": "🔙 Back",
-        "owner": f"{tg_emoji('👑', CROWN)} Owner Controls",
-        "my_solved": f"{tg_emoji('📁', FOLDER)} My Solved Tickets",
+        "support": "Support",
+        "language": "Language",
+        "help": "Help",
+        "channel": "Channel",
+        "group": "Group Chat",
+        "back": "Back",
+        "owner": "Owner Controls",
+        "my_solved": "My Solved Tickets",
         "support_title": (
             f"{tg_emoji('📞', SUPPORT)} <b>Support desk</b>\n\n"
             "Pick what you need:\n"
             "• <b>Raise a Ticket</b> — open a new support request\n"
             "• <b>My Tickets</b> — review your tickets and conversations"
         ),
-        "raise": f"{tg_emoji('📝', MEMO)} Raise a Ticket",
-        "mine": f"{tg_emoji('🎫', TICKET)} My Tickets",
-        "another": f"{tg_emoji('📝', MEMO)} Raise Another Ticket",
+        "raise": "Raise a Ticket",
+        "mine": "My Tickets",
+        "another": "Raise Another Ticket",
         "choose_type": (
             f"{tg_emoji('📝', MEMO)} <b>What is the issue about?</b>\n\n"
             "Select a category below so the right admin sees it."
         ),
-        "t_mute": "🔇 Mute / Ban", "t_fraud": "🚨 Fraud / Scam", "t_other": "📌 Other",
+        "t_mute": "Mute / Ban", "t_fraud": "Fraud / Scam", "t_other": "Other",
         "explain": (
             f"<b>{{type}}</b>\n\n"            "Please explain your issue in one message (text, or a photo/file with a caption).\n"
             "An admin will review it as soon as possible."
@@ -129,10 +129,10 @@ TEXTS = {
             f"Tap the button below and finish within <b>{{minutes}} minutes</b>, "
             "or you will be removed from the group automatically."
         ),
-        "captcha_button": "🔐 Verify",
+        "captcha_button": "Verify",
         "verified": f"{tg_emoji('✅', CHECK)} Verified. You can now chat in the group.",
         "w_title": "Human verification", "w_hint": "Type the 5 digits shown in the image",
-        "w_submit": "Verify & Continue", "w_retry": "🔄 New image",
+        "w_submit": "Verify & Continue", "w_retry": "New image",
         "w_wrong": "Wrong number. A new image has been generated — try again.",
         "w_ok": "Verified! You can return to Telegram.",
         "w_ip": "This network has already been used by another account. Contact a group admin.",
@@ -154,28 +154,28 @@ TEXTS = {
             "• <b>चैनल और ग्रुप</b> — सीधे खोलने के लिए दबाएँ\n\n"
             "<i>शुरू करने के लिए नीचे कोई विकल्प चुनें।</i>"
         ),
-        "support": f"{tg_emoji('📞', SUPPORT)} सहायता",
-        "language": f"{tg_emoji('🌐', GLOBE)} भाषा",
-        "help": f"{tg_emoji('❓', QUESTION)} मदद",
-        "channel": "📢 चैनल",
-        "group": "👥 ग्रुप चैट",
-        "back": "🔙 वापस",
-        "owner": f"{tg_emoji('👑', CROWN)} ओनर कंट्रोल",
-        "my_solved": f"{tg_emoji('📁', FOLDER)} मेरे हल किए टिकट",
+        "support": "सहायता",
+        "language": "भाषा",
+        "help": "मदद",
+        "channel": "चैनल",
+        "group": "ग्रुप चैट",
+        "back": "वापस",
+        "owner": "ओनर कंट्रोल",
+        "my_solved": "मेरे हल किए टिकट",
         "support_title": (
             f"{tg_emoji('📞', SUPPORT)} <b>सहायता डेस्क</b>\n\n"
             "अपनी ज़रूरत चुनें:\n"
             "• <b>टिकट बनाएँ</b> — नई सहायता बिनती दर्ज करें\n"
             "• <b>मेरे टिकट</b> — अपने टिकट और बातचीत देखें"
         ),
-        "raise": f"{tg_emoji('📝', MEMO)} टिकट बनाएँ",
-        "mine": f"{tg_emoji('🎫', TICKET)} मेरे टिकट",
-        "another": f"{tg_emoji('📝', MEMO)} नया टिकट बनाएँ",
+        "raise": "टिकट बनाएँ",
+        "mine": "मेरे टिकट",
+        "another": "नया टिकट बनाएँ",
         "choose_type": (
             f"{tg_emoji('📝', MEMO)} <b>समस्या किस बारे में है?</b>\n\n"
             "सही एडमिन तक पहुँचाने के लिए श्रेणी चुनें।"
         ),
-        "t_mute": "🔇 म्यूट / बैन", "t_fraud": "🚨 धोखाधड़ी / स्कैम", "t_other": "📌 अन्य",
+        "t_mute": "म्यूट / बैन", "t_fraud": "धोखाधड़ी / स्कैम", "t_other": "अन्य",
         "explain": (
             f"<b>{{type}}</b>\n\n"            "अपनी समस्या एक संदेश में बताएँ (टेक्स्ट, या कैप्शन के साथ फ़ोटो/फ़ाइल)।\n"
             "एडमिन जल्द से जल्द देखेगा।"
@@ -271,10 +271,10 @@ TEXTS = {
             f"नीचे दिए बटन से <b>{{minutes}} मिनट</b> के भीतर सत्यापन पूरा करें, "
             "अन्यथा आपको ग्रुप से स्वतः हटा दिया जाएगा।"
         ),
-        "captcha_button": "🔐 सत्यापन करें",
+        "captcha_button": "सत्यापन करें",
         "verified": f"{tg_emoji('✅', CHECK)} सत्यापन हो गया। अब आप ग्रुप में चैट कर सकते हैं।",
         "w_title": "मानव सत्यापन", "w_hint": "चित्र में दिखी 5 अंकों की संख्या लिखें",
-        "w_submit": "सत्यापित करें और आगे बढ़ें", "w_retry": "🔄 नई तस्वीर",
+        "w_submit": "सत्यापित करें और आगे बढ़ें", "w_retry": "नई तस्वीर",
         "w_wrong": "गलत संख्या। नई तस्वीर बन गई है — फिर कोशिश करें।",
         "w_ok": "सत्यापन हो गया! टेलीग्राम पर लौटें।",
         "w_ip": "इस नेटवर्क से पहले ही दूसरा अकाउंट जुड़ चुका है। ग्रुप एडमिन से संपर्क करें।",

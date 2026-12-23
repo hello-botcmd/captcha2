@@ -1,4 +1,4 @@
-"""Telegram custom premium emoji IDs supplied for this bot."""
+"""Telegram custom premium emoji IDs supplied by Kai."""
 
 STATS = "6093382540784046658"          # 📊
 ALERT = "6307802997715900563"          # 🚨
@@ -16,15 +16,27 @@ TICKET = "5800673488700183623"         # 🎫 tickets button
 ADD_ADMIN = "5447224884562263112"      # ➕ add admin
 REMOVE_ADMIN = "5447155993286832278"   # ➖ remove admin
 WAVE = "6041921818896372382"           # 👋
-ENGLISH = "5202021044105257611"        # 🇬🇧 English button
-HINDI = "6082662276643425446"          # 🇮🇳 Hindi button
+ENGLISH = "5202021044105257611"        # English button
+HINDI = "6082662276643425446"          # Hindi button
 PIN = "6043903233338904177"            # 📌 other button
 SUPPORT = "6037418554276452311"        # 📞 support button
+
+# From the supplied premium emoji catalogs
+PUZZLE = "5837069325034331827"         # 🧩 captcha
 TIMER = "5445350406215465190"          # ⏰ auto kick timer
 CHECK = "5444987348334965906"          # ✅
+CROSS = "5445092669522996408"          # ❌
+SHIELD = "6030537007350944596"         # 🛡
+SOLVED_FOLDER = "5447282724886839705"  # 📂 my solved tickets
+LEFT = "5447506720316225765"           # ⬅️
+RIGHT = "5445350109862720603"          # ➡️
+SKIP = "5444883062234053429"           # ▶️ /skip
 WARNING = "5447381715293074599"        # ⚠️
+CLOCK = "5850317551090800862"          # ⏰
+LOCK = "6037249452824072506"           # 🔒
+EDIT = "6039779802741739617"           # ✏️
 
 
 def tg_emoji(char: str, emoji_id: str) -> str:
-    """Render a custom emoji inside an HTML message."""
+    """Render a custom emoji inside an HTML message (never in button text)."""
     return f'<tg-emoji emoji-id="{emoji_id}">{char}</tg-emoji>'
