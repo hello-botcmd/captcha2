@@ -77,7 +77,7 @@ async def report(update: Update, context: ContextTypes.DEFAULT_TYPE):
     sent = await safe(context.bot.send_message(
         cfg.admin_group,
         E.rich(
-            "🚩 <b>New report</b>\n"
+            f"{E.tg_emoji('🚩', E.ALERT)} <b>New report</b>\n"
             f"Reported ID: <code>{user_id}</code>\n"
             f"Username: {esc(username)}\n"
             f"Reason: {esc(reason[:1500]) or 'Not stated'}\n"
@@ -96,9 +96,9 @@ async def ban(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     user_id, rest = target_of(update, context)
     if not user_id:
-        return await reply_private(update, context, "Reply to a user with /ban, or send /ban <user id>")
+        return await reply_private(update, context, f"{E.tg_emoji('🔨', E.BAN_MUTE)} Reply to a user with <code>/ban</code>, or send <code>/ban &lt;user id&gt;</code>")
     if await safe(context.bot.ban_chat_member(msg.chat.id, user_id)) is None:
-        return await reply_private(update, context, "Ban failed (is the target an admin?)")
+        return await reply_private(update, context, f"{E.tg_emoji('❌', E.CROSS)} Ban failed (is the target an admin?)")
     reason = f"\nReason: {esc(' '.join(rest))}" if rest else ""
     await msg.reply_html(E.rich(f"🔨 Banned <code>{user_id}</code>.{reason}"))
 
@@ -109,9 +109,9 @@ async def unban(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     user_id, _ = target_of(update, context)
     if not user_id:
-        return await reply_private(update, context, "Send /unban <user id>")
+        return await reply_private(update, context, f"{E.tg_emoji('✅', E.CHECK)} Send <code>/unban &lt;user id&gt;</code>")
     if await safe(context.bot.unban_chat_member(msg.chat.id, user_id, only_if_banned=True)) is None:
-        return await reply_private(update, context, "Unban failed.")
+        return await reply_private(update, context, f"{E.tg_emoji('❌', E.CROSS)} Unban failed.")
     await msg.reply_html(E.rich(f"✅ Unbanned <code>{user_id}</code>."))
 
 
@@ -120,7 +120,7 @@ async def delete(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await has_right(update, context, "can_delete_messages"):
         return
     if not msg.reply_to_message or msg.reply_to_message.forum_topic_created:
-        return await reply_private(update, context, "Reply to a message with /del")
+        return await reply_private(update, context, f"{E.tg_emoji('⚠️', E.WARNING)} Reply to a message with <code>/del</code>")
     await safe(msg.reply_to_message.delete())
     await safe(msg.delete())
 
@@ -134,6 +134,7 @@ async def stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
           for s in ("pending", "open", "solved", "rejected", "expired")}
     await update.message.reply_html(
         E.rich(
-            f"📊 <b>Ticket stats</b>\nRaised today (IST): <b>{today}</b>\nRaised till now: <b>{total}</b>\n\n"
+            f"{E.tg_emoji('📊', E.STATS)} <b>Ticket stats</b>\n"
+            f"Raised today (IST): <b>{today}</b>\nRaised till now: <b>{total}</b>\n\n"
             f"Pending: {by['pending']} · Open: {by['open']} · Solved: {by['solved']} · "
             f"Rejected: {by['rejected']} · Auto closed: {by['expired']}"))

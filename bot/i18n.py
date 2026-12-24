@@ -1,4 +1,6 @@
-from .emojis import ALERT, CHECK, CROWN, FOLDER, GLOBE, MEMO, QUESTION, STATS, SUPPORT, TICKET, TIMER, WAVE, WARNING, rich, tg_emoji
+from .emojis import (ALERT, CHECK, CHANNEL, CROSS, CROWN, EXPLANATION_ICON, FOLDER, GLOBE, GROUP,
+                     LOCK, MEMO, QUESTION, SHIELD, SKIP, STATS, SUPPORT, TICKET, TIMER,
+                     USER_NAME, WAVE, WARNING, rich, tg_emoji)
 
 TEXTS = {
     "en": {
@@ -9,7 +11,7 @@ TEXTS = {
             f"• {tg_emoji('📞', SUPPORT)} <b>Support</b> — raise a ticket, follow its status, chat with an admin\n"
             f"• {tg_emoji('🌐', GLOBE)} <b>Language</b> — English or हिन्दी\n"
             f"• {tg_emoji('❓', QUESTION)} <b>Help</b> — commands and step-by-step guidance\n"
-            "• <b>Channel &amp; Group</b> — tap to open them directly\n\n"
+            f"• {tg_emoji('📣', CHANNEL)} <b>Channel &amp; Group</b> — tap to open them directly\n\n"
             "<i>Choose an option below to get started.</i>"
         ),
         "support": "Support",
@@ -23,8 +25,8 @@ TEXTS = {
         "support_title": (
             f"{tg_emoji('📞', SUPPORT)} <b>Support desk</b>\n\n"
             "Pick what you need:\n"
-            "• <b>Raise a Ticket</b> — open a new support request\n"
-            "• <b>My Tickets</b> — review your tickets and conversations"
+            f"• {tg_emoji('📝', MEMO)} <b>Raise a Ticket</b> — open a new support request\n"
+            f"• {tg_emoji('🎫', TICKET)} <b>My Tickets</b> — review your tickets and conversations"
         ),
         "raise": "Raise a Ticket",
         "mine": "My Tickets",
@@ -35,10 +37,10 @@ TEXTS = {
         ),
         "t_mute": "Mute / Ban", "t_fraud": "Fraud / Scam", "t_other": "Other",
         "explain": (
-            f"<b>{{type}}</b>\n\n"            "Please explain your issue in one message (text, or a photo/file with a caption).\n"
+            f"{tg_emoji('📝', EXPLANATION_ICON)} <b>{{type}}</b>\n\n"            "Please explain your issue in one message (text, or a photo/file with a caption).\n"
             "An admin will review it as soon as possible."
         ),
-        "too_long": "That is too long. Please keep it under 3000 characters.",
+        f"too_long": f"{tg_emoji('⚠️', WARNING)} That is too long. Please keep it under 3000 characters.",
         "has_active": (
             f"{tg_emoji('⚠️', WARNING)} You already have an active ticket <b>{{code}}</b>. "
             "It must be closed before you raise another."
@@ -47,7 +49,7 @@ TEXTS = {
             f"{tg_emoji('✅', CHECK)} Ticket <b>{{code}}</b> created.\n\n"
             "Please wait for an admin to accept it."
         ),
-        "failed": "Could not reach the support team. Please try again later.",
+        f"failed": f"{tg_emoji('❌', CROSS)} Could not reach the support team. Please try again later.",
         "waiting": (
             f"{tg_emoji('⏳', TIMER)} Ticket <b>{{code}}</b> is waiting for an admin. "
             "You can chat once it is accepted."
@@ -56,7 +58,7 @@ TEXTS = {
             f"{tg_emoji('✅', CHECK)} Ticket <b>{{code}}</b> accepted.\n\n"
             "Send your messages here and the handling admin will reply."
         ),
-        f"rejected": f"{tg_emoji('❌', '5445092669522996408')} Your ticket <b>{{code}}</b> was rejected.",        "closed": (
+        f"rejected": f"{tg_emoji('❌', CROSS)} Your ticket <b>{{code}}</b> was rejected.",        "closed": (
             f"{tg_emoji('✅', CHECK)} Your ticket <b>{{code}}</b> has been closed "
             "and the problem has been marked as solved."
         ),
@@ -68,9 +70,12 @@ TEXTS = {
             f"{tg_emoji('✅', CHECK)} <b>Thank you for your feedback!</b>\n\n"
             "It has been shared with the support team."
         ),
-        "feedback_skipped": "Feedback skipped. No problem — you can continue below.",
+        f"feedback_skipped": f"{tg_emoji('⏭', SKIP)} Feedback skipped. No problem — you can continue below.",
         f"from_support": f"{tg_emoji('💬', SUPPORT)} <b>Support ({{code}})</b>",        "not_sent": f"{tg_emoji('⚠️', WARNING)} Message not delivered. Please try again.",
-        "no_tickets": "You have no tickets yet.\n\nTap <b>Raise a Ticket</b> to open your first one.",
+        f"no_tickets": (
+            f"{tg_emoji('🎫', TICKET)} You have no tickets yet.\n\n"
+            "Tap <b>Raise a Ticket</b> to open your first one."
+        ),
         "tickets_title": (
             f"{tg_emoji('🎫', TICKET)} <b>Your tickets</b>\n"
             "🟢 Solved · 🔴 Unsolved\n\n"
@@ -79,27 +84,28 @@ TEXTS = {
         "detail": (
             f"{tg_emoji('🎫', TICKET)} <b>Ticket {{code}}</b>\n"
             f"Type: {{type}}\nStatus: {{status}}\nRaised: {{created}}\n"            f"Accepted: {{accepted}}\nClosed: {{closed}}\n\n"            f"<b>Your issue:</b>\n{{text}}"        ),
-        "history": "<b>Conversation (latest):</b>", "you": "You", "staff": "Support",
+        f"history": f"{tg_emoji('💬', GROUP)} <b>Conversation (latest):</b>",
+        "you": "You", "staff": "Support",
         "s_pending": "Pending", "s_open": "In progress", "s_solved": "Solved",
         "s_rejected": "Rejected", "s_expired": "Auto closed (1h inactive)",
         "auto_closed": (
-            "⏰ Ticket <b>{code}</b> was auto-closed after 1 hour without a reply.\n\n"
+            f"{tg_emoji('⏰', TIMER)} Ticket <b>{{code}}</b> was auto-closed after 1 hour without a reply.\n\n"
             "You can raise a new ticket anytime from the menu."
         ),
         "auto_closed_admin": (
-            "⏰ Ticket <b>{code}</b> was auto-closed after 1 hour of inactivity."
+            f"{tg_emoji('⏰', TIMER)} Ticket <b>{{code}}</b> was auto-closed after 1 hour of inactivity."
         ),
         "my_solved_title": (
             f"{tg_emoji('📁', FOLDER)} <b>My Solved Tickets</b>\n"
             "<i>Ticket ID · Date</i>\n\n"
             "Tap a ticket to see who solved it."
         ),
-        "no_solved": "You have not solved any tickets yet.",
+        f"no_solved": f"{tg_emoji('📂', FOLDER)} You have not solved any tickets yet.",
         "solved_detail": (
             f"{tg_emoji('🎫', TICKET)} <b>Ticket {{code}}</b>\n"
             f"Date: {{date}}\nIssue: {{type}}\n"            f"Solved by: {{solver}}"        ),
         "lang_title": f"{tg_emoji('🌐', GLOBE)} <b>Choose your language</b>\n\nSelect one below:",
-        "lang_set": "Language set to English.",
+        f"lang_set": f"{tg_emoji('✅', CHECK)} Language set to English.",
         "owner_title": (
             f"{tg_emoji('👑', CROWN)} <b>Owner controls</b>\n"
             f"Current auto-kick timer: <b>{{minutes}} min</b>\n\n"
@@ -123,7 +129,7 @@ TEXTS = {
             "/solved <code>T-XXXXXX</code> — close a ticket (or reply with /solved)\n"
             "/info <code>T-XXXXXX</code> — full ticket details and who solved it\n"
             "/adminlist — support admins\n"
-            "/approve <code>user_id</code> — allow a user through captcha by hand\n"
+            "/allow <code>user_id</code> — allow a user through captcha by hand\n"
             "/banbot <code>user_id</code> — block a user from using the bot\n"
             "/unbanbot <code>user_id</code> — restore a user's bot access\n\n"
             "Reply to any message of a ticket to chat with the user. "
@@ -157,12 +163,13 @@ TEXTS = {
         "w_wrong": "Wrong number. A new image has been generated — try again.",
         "w_ok": "Verified! You can return to Telegram.",
         "w_ip": "This network has already been used by another account. Contact a group admin.",
-        "w_locked": "Too many wrong attempts. Try again in 10 minutes.",
+        "w_locked": "Too many wrong attempts. Wait for the lock timer before trying again.",
+        "w_timeleft": "Verification link valid for",
         "w_expired": "This link is no longer valid. Rejoin the group or contact an admin for a new one.",
         "w_error": "Verification could not be completed. Please contact a group admin.",
         "report_sent": f"{tg_emoji('✅', CHECK)} Report sent to the admins.",
-        "report_usage": "Reply to a message with /report reason, or send /report user_id reason",
-        "report_wait": "Please wait a little before reporting again.",
+        f"report_usage": f"{tg_emoji('🚩', ALERT)} Reply to a message with /report reason, or send /report user_id reason",
+        f"report_wait": f"{tg_emoji('⏰', TIMER)} Please wait a little before reporting again.",
     },
     "hi": {
         "welcome": (
@@ -172,7 +179,7 @@ TEXTS = {
             f"• {tg_emoji('📞', SUPPORT)} <b>सहायता</b> — टिकट बनाएँ, स्थिति देखें, एडमिन से चैट करें\n"
             f"• {tg_emoji('🌐', GLOBE)} <b>भाषा</b> — English या हिन्दी\n"
             f"• {tg_emoji('❓', QUESTION)} <b>मदद</b> — कमांड और पूरा तरीका\n"
-            "• <b>चैनल और ग्रुप</b> — सीधे खोलने के लिए दबाएँ\n\n"
+            f"• {tg_emoji('📣', CHANNEL)} <b>चैनल और ग्रुप</b> — सीधे खोलने के लिए दबाएँ\n\n"
             "<i>शुरू करने के लिए नीचे कोई विकल्प चुनें।</i>"
         ),
         "support": "सहायता",
@@ -186,8 +193,8 @@ TEXTS = {
         "support_title": (
             f"{tg_emoji('📞', SUPPORT)} <b>सहायता डेस्क</b>\n\n"
             "अपनी ज़रूरत चुनें:\n"
-            "• <b>टिकट बनाएँ</b> — नई सहायता बिनती दर्ज करें\n"
-            "• <b>मेरे टिकट</b> — अपने टिकट और बातचीत देखें"
+            f"• {tg_emoji('📝', MEMO)} <b>टिकट बनाएँ</b> — नई सहायता बिनती दर्ज करें\n"
+            f"• {tg_emoji('🎫', TICKET)} <b>मेरे टिकट</b> — अपने टिकट और बातचीत देखें"
         ),
         "raise": "टिकट बनाएँ",
         "mine": "मेरे टिकट",
@@ -198,10 +205,10 @@ TEXTS = {
         ),
         "t_mute": "म्यूट / बैन", "t_fraud": "धोखाधड़ी / स्कैम", "t_other": "अन्य",
         "explain": (
-            f"<b>{{type}}</b>\n\n"            "अपनी समस्या एक संदेश में बताएँ (टेक्स्ट, या कैप्शन के साथ फ़ोटो/फ़ाइल)।\n"
+            f"{tg_emoji('📝', EXPLANATION_ICON)} <b>{{type}}</b>\n\n"            "अपनी समस्या एक संदेश में बताएँ (टेक्स्ट, या कैप्शन के साथ फ़ोटो/फ़ाइल)।\n"
             "एडमिन जल्द से जल्द देखेगा।"
         ),
-        "too_long": "संदेश बहुत लंबा है। 3000 अक्षरों से कम रखें।",
+        f"too_long": f"{tg_emoji('⚠️', WARNING)} संदेश बहुत लंबा है। 3000 अक्षरों से कम रखें।",
         "has_active": (
             f"{tg_emoji('⚠️', WARNING)} आपका टिकट <b>{{code}}</b> पहले से चालू है। "
             "नया बनाने से पहले उसका बंद होना ज़रूरी है।"
@@ -210,7 +217,7 @@ TEXTS = {
             f"{tg_emoji('✅', CHECK)} टिकट <b>{{code}}</b> बन गया।\n\n"
             "एडमिन के स्वीकार करने तक प्रतीक्षा करें।"
         ),
-        "failed": "सहायता टीम से संपर्क नहीं हो सका। बाद में कोशिश करें।",
+        f"failed": f"{tg_emoji('❌', CROSS)} सहायता टीम से संपर्क नहीं हो सका। बाद में कोशिश करें।",
         "waiting": (
             f"{tg_emoji('⏳', TIMER)} टिकट <b>{{code}}</b> एडमिन की प्रतीक्षा में है। "
             "स्वीकार होने पर आप चैट कर सकेंगे।"
@@ -219,7 +226,7 @@ TEXTS = {
             f"{tg_emoji('✅', CHECK)} टिकट <b>{{code}}</b> स्वीकार हो गया।\n\n"
             "अपने संदेश यहीं भेजें, ज़िम्मेदार एडमिन जवाब देगा।"
         ),
-        f"rejected": f"{tg_emoji('❌', '5445092669522996408')} आपका टिकट <b>{{code}}</b> अस्वीकार कर दिया गया।",        "closed": (
+        f"rejected": f"{tg_emoji('❌', CROSS)} आपका टिकट <b>{{code}}</b> अस्वीकार कर दिया गया।",        "closed": (
             f"{tg_emoji('✅', CHECK)} आपका टिकट <b>{{code}}</b> बंद कर दिया गया है "
             "और समस्या हल मानी गई है।"
         ),
@@ -231,9 +238,12 @@ TEXTS = {
             f"{tg_emoji('✅', CHECK)} <b>फ़ीडबैक के लिए धन्यवाद!</b>\n\n"
             "यह सहायता टीम को भेज दिया गया है।"
         ),
-        "feedback_skipped": "फ़ीडबैक छोड़ दिया गया। नीचे आगे बढ़ें।",
+        f"feedback_skipped": f"{tg_emoji('⏭', SKIP)} फ़ीडबैक छोड़ दिया गया। नीचे आगे बढ़ें।",
         f"from_support": f"{tg_emoji('💬', SUPPORT)} <b>सहायता ({{code}})</b>",        "not_sent": f"{tg_emoji('⚠️', WARNING)} संदेश नहीं पहुँचा। फिर कोशिश करें।",
-        "no_tickets": "अभी आपका कोई टिकट नहीं है।\n\nपहला टिकट बनाने के लिए <b>टिकट बनाएँ</b> दबाएँ।",
+        f"no_tickets": (
+            f"{tg_emoji('🎫', TICKET)} अभी आपका कोई टिकट नहीं है।\n\n"
+            "पहला टिकट बनाने के लिए <b>टिकट बनाएँ</b> दबाएँ।"
+        ),
         "tickets_title": (
             f"{tg_emoji('🎫', TICKET)} <b>आपके टिकट</b>\n"
             "🟢 हल हो गया · 🔴 हल नहीं हुआ\n\n"
@@ -242,27 +252,28 @@ TEXTS = {
         "detail": (
             f"{tg_emoji('🎫', TICKET)} <b>टिकट {{code}}</b>\n"
             f"प्रकार: {{type}}\nस्थिति: {{status}}\nबनाया गया: {{created}}\n"            f"स्वीकार: {{accepted}}\nबंद: {{closed}}\n\n"            f"<b>आपकी समस्या:</b>\n{{text}}"        ),
-        "history": "<b>बातचीत (हाल की):</b>", "you": "आप", "staff": "सहायता",
+        f"history": f"{tg_emoji('💬', GROUP)} <b>बातचीत (हाल की):</b>",
+        "you": "आप", "staff": "सहायता",
         "s_pending": "प्रतीक्षा में", "s_open": "जारी", "s_solved": "हल हो गया", "s_rejected": "अस्वीकृत",
         "s_expired": "स्वतः बंद (1 घंटा निष्क्रिय)",
         "auto_closed": (
-            "⏰ टिकट <b>{code}</b> 1 घंटे तक कोई जवाब न मिलने पर स्वतः बंद कर दिया गया।\n\n"
+            f"{tg_emoji('⏰', TIMER)} टिकट <b>{{code}}</b> 1 घंटे तक कोई जवाब न मिलने पर स्वतः बंद कर दिया गया।\n\n"
             "आप मेनू से कभी भी नया टिकट बन सकते हैं।"
         ),
         "auto_closed_admin": (
-            "⏰ टिकट <b>{code}</b> 1 घंटे की निष्क्रियता के बाद स्वतः बंद कर दिया गया।"
+            f"{tg_emoji('⏰', TIMER)} टिकट <b>{{code}}</b> 1 घंटे की निष्क्रियता के बाद स्वतः बंद कर दिया गया।"
         ),
         "my_solved_title": (
             f"{tg_emoji('📁', FOLDER)} <b>मेरे हल किए टिकट</b>\n"
             "<i>टिकट आईडी · तारीख</i>\n\n"
             "यह देखने के लिए दबाएँ कि किसने हल किया।"
         ),
-        "no_solved": "आपने अभी कोई टिकट हल नहीं किया है।",
+        f"no_solved": f"{tg_emoji('📂', FOLDER)} आपने अभी कोई टिकट हल नहीं किया है।",
         "solved_detail": (
             f"{tg_emoji('🎫', TICKET)} <b>टिकट {{code}}</b>\n"
             f"तारीख: {{date}}\nप्रकार: {{type}}\n"            f"हल करने वाला: {{solver}}"        ),
         "lang_title": f"{tg_emoji('🌐', GLOBE)} <b>अपनी भाषा चुनें</b>\n\nनीचे एक चुनें:",
-        "lang_set": "भाषा हिन्दी कर दी गई।",
+        f"lang_set": f"{tg_emoji('✅', CHECK)} भाषा हिन्दी कर दी गई।",
         "owner_title": (
             f"{tg_emoji('👑', CROWN)} <b>ओनर कंट्रोल</b>\n"
             f"वर्तमान ऑटो-किक टाइमर: <b>{{minutes}} मिनट</b>\n\n"
@@ -286,7 +297,7 @@ TEXTS = {
             "/solved <code>T-XXXXXX</code> — टिकट बंद करें (या रिप्लाई में /solved)\n"
             "/info <code>T-XXXXXX</code> — टिकट पूरा विवरण और हल करने वाला\n"
             "/adminlist — सहायता एडमिन\n"
-            "/approve <code>user_id</code> — कैप्चा से यूज़र को मैन्युअली अनुमति दें\n"
+            "/allow <code>user_id</code> — कैप्चा से यूज़र को मैन्युअली अनुमति दें\n"
             "/banbot <code>user_id</code> — यूज़र को बॉट से ब्लॉक करें\n"
             "/unbanbot <code>user_id</code> — यूज़र की बॉट पहुँच बहाल करें\n\n"
             "यूज़र से चैट करने के लिए टिकट के किसी भी संदेश पर रिप्लाई करें। "
@@ -320,12 +331,13 @@ TEXTS = {
         "w_wrong": "गलत संख्या। नई तस्वीर बन गई है — फिर कोशिश करें।",
         "w_ok": "सत्यापन हो गया! टेलीग्राम पर लौटें।",
         "w_ip": "इस नेटवर्क से पहले ही दूसरा अकाउंट जुड़ चुका है। ग्रुप एडमिन से संपर्क करें।",
-        "w_locked": "बहुत अधिक गलत प्रयास। 10 मिनट बाद कोशिश करें।",
+        "w_locked": "बहुत अधिक गलत प्रयास। लॉक समय समाप्त होने पर फिर कोशिश करें।",
+        "w_timeleft": "सत्यापन लिंक मान्य है",
         "w_expired": "यह लिंक अब मान्य नहीं है। नए लिंक के लिए ग्रुप में फिर जुड़ें या एडमिन से संपर्क करें।",
         "w_error": "सत्यापन पूरा नहीं हो सका। ग्रुप एडमिन से संपर्क करें।",
         "report_sent": f"{tg_emoji('✅', CHECK)} रिपोर्ट एडमिन को भेज दी गई।",
-        "report_usage": "किसी संदेश पर /report कारण रिप्लाई करें, या /report user_id कारण भेजें",
-        "report_wait": "दोबारा रिपोर्ट करने से पहले थोड़ा रुकें।",
+        f"report_usage": f"{tg_emoji('🚩', ALERT)} किसी संदेश पर /report कारण रिप्लाई करें, या /report user_id कारण भेजें",
+        f"report_wait": f"{tg_emoji('⏰', TIMER)} दोबारा रिपोर्ट करने से पहले थोड़ा रुकें।",
     },
 }
 

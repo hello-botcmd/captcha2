@@ -55,10 +55,14 @@ or lets users fake their IP. With a proxy, don't expose port 8080 to the interne
 so some real people will be blocked. VPN users can get around it. IP records bind a keyed IP hash to a
 keyed user hash with a 24-hour TTL, so the same person rejoining from their own IP passes while a
 different account on that IP is reported to the admin group as
-`To allow user id: /approve <user_id>`. No raw user IDs of captcha solvers are stored.
+`To allow user id: /allow <user_id>`. No raw user IDs of captcha solvers are stored.
 On startup the bot re-sends ephemeral prompts for pending joiners and logs a warning if it lacks
-`can_delete_messages` or `can_restrict_members` in either group. `/approve`, `/banbot` and `/unbanbot`
+`can_delete_messages` or `can_restrict_members` in either group. `/allow`, `/banbot` and `/unbanbot`
 record the acting admin's username in `modlog`.
+
+The captcha page stays valid for the full configured auto-kick timer (with a live countdown), and
+becomes invalid at the same moment the unverified joiner is auto-kicked — e.g. a 10-minute timer keeps
+the link working for 10 minutes.
 
 ## Commands
 | Where | Command | Who |
@@ -70,7 +74,7 @@ record the acting admin's username in `modlog`.
 | Admin group | /solved (`T-XXXXXX` or reply) | handling admin or owner |
 | Admin group | /info `T-XXXXXX` | owners and support admins |
 | Admin group | /pending, /stats, /adminlist, /help | admin group members |
-| Admin group | /approve `user_id` | owners and support admins |
+| Admin group | /allow `user_id` | owners and support admins |
 | Admin group | /banbot `user_id`, /unbanbot `user_id` | owners and support admins |
 
 ## Behaviour to know

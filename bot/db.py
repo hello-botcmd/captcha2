@@ -21,6 +21,12 @@ def now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def pending_deadline(pending: dict, minutes: int) -> datetime:
+    """One deadline shared by the captcha link and the auto-kick timer."""
+    since = pending.get("since") or now()
+    return since + timedelta(minutes=minutes)
+
+
 class Database:
     def __init__(self, uri: str, name: str):
         self.client = AsyncMongoClient(uri, tz_aware=True)
@@ -35,7 +41,7 @@ class Database:
         self.pending = db.pending      # members waiting for captcha
         self.used_ips = db.used_ips    # keyed IP hashes only, no user IDs
         self.banned_users = db.banned_users  # users blocked from using the bot
-        self.modlog = db.modlog              # audit log for /approve, /banbot, /unbanbot
+        self.modlog = db.modlog              # audit log for /allow, /banbot, /unbanbot
 
     async def init(self):
         # One active (pending/open) ticket per user

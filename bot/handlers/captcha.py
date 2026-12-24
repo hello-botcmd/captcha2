@@ -9,7 +9,7 @@ from telegram.ext import ContextTypes
 from .. import ephemeral
 from .. import emojis as E
 from .. import keyboards as kb
-from ..db import now
+from ..db import now, pending_deadline
 from ..i18n import t
 from ..utils import esc, is_staff, log, safe
 
@@ -106,6 +106,8 @@ async def resume_pending(context):
         if await db.is_banned(uid):
             await db.delete_pending(chat_id, uid)
             continue
+        if now() >= pending_deadline(p, await db.kick_timer()):
+            continue  # auto_kick_job handles the expired joiner
         lang = await db.lang(uid)
         minutes = await db.kick_timer()
         text = t(lang, "captcha_prompt", name=esc(p.get("first_name") or "there"), minutes=minutes)
@@ -142,29 +144,36 @@ async def on_member(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await start_verification(context, chat_id, user)
 
 
-async def approve(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Admin group: /approve <user_id> allows a user in by hand (e.g. shared IP)."""
+async def allow(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Admin group: /allow <user_id> allows a user in by hand (e.g. shared IP)."""
     msg, db, cfg = update.message, context.bot_data["db"], context.bot_data["cfg"]
     if not await is_staff(context, msg.from_user.id):
         return
     if not context.args or not context.args[0].isdigit():
-        return await msg.reply_text("Use /approve <user id>")
+        return await msg.reply_html(E.rich(
+            f"{E.tg_emoji('⚠️', E.WARNING)} Use <code>/allow &lt;user id&gt;</code>"))
     user_id = int(context.args[0])
     pending = await db.get_pending(user_id=user_id)
     chat_id = pending["chat_id"] if pending else cfg.main_group
     if pending:
         if not await release(context.bot, db, chat_id, user_id):
-            return await msg.reply_text("Could not unmute. Check the bot's admin rights.")
+            return await msg.reply_html(E.rich(
+                f"{E.tg_emoji('❌', E.CROSS)} Could not unmute. Check the bot's admin rights."))
     else:
         chat = await safe(context.bot.get_chat(chat_id))
         if not chat or not chat.permissions:
-            return await msg.reply_text("Could not read the group's permissions.")
+            return await msg.reply_html(E.rich(
+                f"{E.tg_emoji('❌', E.CROSS)} Could not read the group's permissions."))
         if await safe(context.bot.restrict_chat_member(
                 chat_id, user_id, chat.permissions,
                 use_independent_chat_permissions=True)) is None:
-            return await msg.reply_text("Could not unmute. Check the bot's admin rights.")
+            return await msg.reply_html(E.rich(
+                f"{E.tg_emoji('❌', E.CROSS)} Could not unmute. Check the bot's admin rights."))
     by = staff_name(msg.from_user)
     await db.log_action("approve", user_id, by, msg.chat.id)
     lang = await db.lang(user_id)
     await ephemeral.send(context.bot, chat_id, user_id, t(lang, "verified"))
     await msg.reply_html(E.rich(f"✅ Allowed user <code>{user_id}</code>. By {esc(by)}"))
+
+
+approve = allow  # legacy alias

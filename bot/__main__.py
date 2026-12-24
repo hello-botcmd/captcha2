@@ -41,7 +41,7 @@ async def post_init(app: Application):
                 await tickets.auto_close_job(app)
             except Exception:
                 log.exception("Auto-kick job failed")
-            await asyncio.sleep(30)
+            await asyncio.sleep(10)
 
     app.bot_data["kick_task"] = asyncio.create_task(kick_loop())
 
@@ -59,7 +59,7 @@ async def post_init(app: Application):
     await safe(app.bot.set_my_commands(
         cmds(("pending", "Pending tickets"), ("stats", "Ticket stats"),
              ("solved", "Close a ticket"), ("info", "Ticket details"),
-             ("adminlist", "Support admins"), ("approve", "Allow a user by ID"),
+             ("adminlist", "Support admins"), ("allow", "Allow a user by ID"),
              ("banbot", "Ban from bot"), ("unbanbot", "Unban from bot"),
              ("help", "Admin commands")),
         scope=BotCommandScopeChat(cfg.admin_group)))
@@ -93,7 +93,7 @@ def build(cfg, db) -> Application:
         ("solved", tickets.solved, admin), ("pending", tickets.pending, admin),
         ("info", tickets.info, admin),
         ("stats", moderation.stats, admin), ("adminlist", owner.adminlist, admin),
-        ("approve", captcha.approve, admin),
+        ("allow", captcha.allow, admin),
         ("banbot", tickets.banbot, admin), ("unbanbot", tickets.unbanbot, admin),
     ):
         app.add_handler(CommandHandler(name, func, filters=where))

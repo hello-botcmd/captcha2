@@ -94,7 +94,7 @@ async def create_ticket(update, context, issue_type: str, lang: str):
             reply_markup=kb.main_menu(lang, cfg, user.id in cfg.owner_ids,
                                       await is_staff(context, user.id)))
     if len(text) > MAX_ISSUE:
-        return await msg.reply_text(t(lang, "too_long"))
+        return await msg.reply_html(t(lang, "too_long"))
 
     tk = await db.create_ticket(user, issue_type, text)
     await db.set_user(user.id, state=None)
@@ -107,7 +107,7 @@ async def create_ticket(update, context, issue_type: str, lang: str):
         reply_markup=kb.accept_reject(tk["_id"])))
     if not card:
         await db.delete_ticket(tk["_id"])
-        return await msg.reply_text(t(lang, "failed"))
+        return await msg.reply_html(t(lang, "failed"))
 
     await db.update_ticket(tk["_id"], card_id=card.message_id)
     await db.map_message(card.message_id, tk["_id"])
@@ -122,18 +122,18 @@ async def create_ticket(update, context, issue_type: str, lang: str):
 async def relay_to_admins(update, context, tk: dict, lang: str):
     msg = update.message
     db, cfg = context.bot_data["db"], context.bot_data["cfg"]
-    header = f"👤 <b>{code_of(tk)}</b> {esc(tk['name'])}"
+    header = f"{E.tg_emoji('👤', E.PERSON_HEADER)} <b>{code_of(tk)}</b> {esc(tk['name'])}"
     body = f"{header}\n{esc(msg.text)}" if msg.text and len(msg.text) <= 3900 else header
     head = await safe(context.bot.send_message(
         cfg.admin_group, body, parse_mode=ParseMode.HTML,
         reply_to_message_id=tk.get("card_id"), allow_sending_without_reply=True))
     if not head:
-        return await msg.reply_text(t(lang, "not_sent"))
+        return await msg.reply_html(t(lang, "not_sent"))
     await db.map_message(head.message_id, tk["_id"])
     if body == header:  # media or very long text
         copy = await safe(msg.copy(cfg.admin_group, reply_to_message_id=head.message_id))
         if not copy:
-            return await msg.reply_text(t(lang, "not_sent"))
+            return await msg.reply_html(t(lang, "not_sent"))
         await db.map_message(copy.message_id, tk["_id"])
     await db.add_history(tk["_id"], "user", msg.text or msg.caption or "(attachment)")
     await db.touch_ticket(tk["_id"])
@@ -209,9 +209,11 @@ async def admin_reply(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     tk = await db.ticket(ticket_id)
     if not tk or tk["status"] != "open":
-        return await msg.reply_text("This ticket is not open. Accept it first, or it is already closed.")
+        return await msg.reply_html(E.rich(
+            f"{E.tg_emoji('⚠️', E.WARNING)} This ticket is not open. Accept it first, or it is already closed."))
     if not await is_staff(context, admin.id) or not can_handle(context, tk, admin.id):
-        return await msg.reply_text("Only the admin handling this ticket (or an owner) can reply.")
+        return await msg.reply_html(E.rich(
+            f"{E.tg_emoji('🔒', E.LOCK)} Only the admin handling this ticket (or an owner) can reply."))
 
     lang = await db.lang(tk["user_id"])
     header = t(lang, "from_support", code=code_of(tk))
@@ -236,13 +238,16 @@ async def solved(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if ref is None and msg.reply_to_message:
         ref = await db.ticket_for_message(msg.reply_to_message.message_id)
     if ref is None:
-        return await msg.reply_text("Use /solved <ticket id>, or reply to the ticket message with /solved")
+        return await msg.reply_html(E.rich(
+            f"{E.tg_emoji('✅', E.CHECK)} Use <code>/solved &lt;ticket id&gt;</code>, or reply to the ticket message with <code>/solved</code>"))
 
     tk = await db.ticket(ref)
     if not tk or tk["status"] != "open":
-        return await msg.reply_text(f"{ref} is not an open ticket.")
+        return await msg.reply_html(E.rich(
+            f"{E.tg_emoji('⚠️', E.WARNING)} <code>{esc(str(ref))}</code> is not an open ticket."))
     if not await is_staff(context, admin.id) or not can_handle(context, tk, admin.id):
-        return await msg.reply_text("Only the admin handling this ticket (or an owner) can close it.")
+        return await msg.reply_html(E.rich(
+            f"{E.tg_emoji('🔒', E.LOCK)} Only the admin handling this ticket (or an owner) can close it."))
     solved_by = handle_name(admin)
     if not await db.transition(ticket_id=tk["_id"], from_status="open", status="solved",
                                active=False, closed_at=now(), solved_by=solved_by,
@@ -258,7 +263,8 @@ async def solved(update: Update, context: ContextTypes.DEFAULT_TYPE):
         tk["user_id"], text, parse_mode=ParseMode.HTML,
         reply_markup=kb.feedback_skip(lang)))
     await db.set_user(tk["user_id"], state="feedback", feedback_ticket=tk["_id"])
-    await msg.reply_html(E.rich(f"✅ Ticket {code_of(tk)} closed."))
+    await msg.reply_html(E.rich(
+        f"{E.tg_emoji('✅', E.CHECK)} Ticket {code_of(tk)} closed."))
 
 
 async def save_feedback(update, context, data: dict, lang: str):
@@ -272,7 +278,7 @@ async def save_feedback(update, context, data: dict, lang: str):
             t(lang, "feedback_prompt", code=code_of(tk) if tk else "-"),
             reply_markup=kb.feedback_skip(lang))
     if len(text) > 3000:
-        return await msg.reply_text(t(lang, "too_long"))
+        return await msg.reply_html(t(lang, "too_long"))
     if tk:
         await db.update_ticket(ticket_id, feedback=text[:3000])
     await db.clear_user_state(msg.from_user.id)
@@ -280,7 +286,7 @@ async def save_feedback(update, context, data: dict, lang: str):
     if tk:
         await safe(context.bot.send_message(
             cfg.admin_group,
-            f"💬 <b>Feedback for {code_of(tk)}</b>\n{esc(text[:3000])}",
+            f"{E.tg_emoji('💬', E.GROUP)} <b>Feedback for {code_of(tk)}</b>\n{esc(text[:3000])}",
             parse_mode=ParseMode.HTML))
 
 
@@ -320,31 +326,34 @@ async def info(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await is_staff(context, msg.from_user.id):
         return
     if not context.args:
-        return await msg.reply_text("Use /info <ticket id>, e.g. /info T-6F9D54")
+        return await msg.reply_html(E.rich(
+            f"{E.tg_emoji('🎫', E.TICKET)} Use <code>/info &lt;ticket id&gt;</code>, e.g. <code>/info T-6F9D54</code>"))
     ref = parse_ticket_id(context.args[0])
     if ref is None:
-        return await msg.reply_text("Invalid ticket id. Use T-XXXXXX or the numeric id.")
+        return await msg.reply_html(E.rich(
+            f"{E.tg_emoji('⚠️', E.WARNING)} Invalid ticket id. Use <code>T-XXXXXX</code> or the numeric id."))
     tk = await db.ticket(ref)
     if not tk:
-        return await msg.reply_text(f"Ticket {context.args[0]} not found.")
+        return await msg.reply_html(E.rich(
+            f"{E.tg_emoji('❌', E.CROSS)} Ticket <code>{esc(context.args[0])}</code> not found."))
     username = f"@{esc(tk['username'])}" if tk.get("username") else "-"
     solved_by = f"@{esc(tk['solved_by'].lstrip('@'))}" if tk.get("solved_by") else "-"
     accepted_by = f"@{esc(tk['accepted_by'].lstrip('@'))}" if tk.get("accepted_by") else "-"
     lines = [
         E.rich(f"🎫 <b>Ticket {code_of(tk)}</b>"),
         "",
-        f"Issue: {TYPE_NAMES[tk['type']]}",
-        f"Status: {tk['status']}",
-        f"Time: {ist(tk['created_at'])}",
-        f"Name: {mention(tk['user_id'], tk['name'])}",
-        f"User ID: <code>{tk['user_id']}</code>",
-        f"Username: {username}",
-        f"Accepted by: {accepted_by}",
-        f"Solved by: {solved_by}",
+        f"{E.tg_emoji('📝', E.MEMO)} Issue: {TYPE_NAMES[tk['type']]}",
+        f"{E.tg_emoji('✅' if tk['status'] in ('solved', 'open') else '⚠️', E.CHECK if tk['status'] in ('solved', 'open') else E.WARNING)} Status: {tk['status']}",
+        f"{E.tg_emoji('⏰', E.TIMER)} Time: {ist(tk['created_at'])}",
+        f"{E.tg_emoji('👤', E.USER_NAME)} Name: {mention(tk['user_id'], tk['name'])}",
+        f"{E.tg_emoji('📟', E.USER_ID_ICON)} User ID: <code>{tk['user_id']}</code>",
+        f"{E.tg_emoji('🏷', E.USERNAME_ICON)} Username: {username}",
+        f"{E.tg_emoji('✅', E.CHECK)} Accepted by: {accepted_by}",
+        f"{E.tg_emoji('👤', E.PERSON_HEADER)} Solved by: {solved_by}",
     ]
     if tk.get("feedback"):
-        lines += ["", f"<b>Feedback:</b>\n{esc(tk['feedback'])}"]
-    lines += ["", "<b>Explanation:</b>", esc(tk["text"])]
+        lines += ["", f"{E.tg_emoji('💬', E.GROUP)} <b>Feedback:</b>\n{esc(tk['feedback'])}"]
+    lines += ["", f"{E.tg_emoji('📝', E.EXPLANATION_ICON)} <b>Explanation:</b>", esc(tk["text"])]
     await msg.reply_html("\n".join(lines))
 
 
@@ -358,10 +367,11 @@ async def pending(update: Update, context: ContextTypes.DEFAULT_TYPE):
         link = (f'<a href="{msg_link(cfg.admin_group, tk["card_id"])}">Open</a>'
                 if tk.get("card_id") else "-")
         when = ist(tk["created_at"]).replace(" IST", "")
-        rows.append(f"<code>{code_of(tk)}</code> | {when} | {link}")
+        rows.append(f"{E.tg_emoji('🎫', E.TICKET)} <code>{code_of(tk)}</code> | {when} | {link}")
     for i in range(0, len(rows), 40):
         await update.message.reply_html(
-            E.rich(f"<b>Pending tickets: {len(rows)}</b>\n<b>Ticket | Raised (IST) | Message</b>\n")
+            E.rich(f"{E.tg_emoji('🎫', E.TICKET)} <b>Pending tickets: {len(rows)}</b>\n"
+               f"<b>Ticket | Raised (IST) | Message</b>\n")
             + "\n".join(rows[i:i + 40]))
 
 
@@ -391,7 +401,8 @@ async def banbot(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await is_staff(context, msg.from_user.id):
         return
     if not context.args or not context.args[0].isdigit():
-        return await msg.reply_text("Use /banbot <user id>")
+        return await msg.reply_html(E.rich(
+            f"{E.tg_emoji('🚫', E.CROSS)} Use <code>/banbot &lt;user id&gt;</code>"))
     uid = int(context.args[0])
     db = context.bot_data["db"]
     by = handle_name(msg.from_user)
@@ -407,7 +418,8 @@ async def unbanbot(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not await is_staff(context, msg.from_user.id):
         return
     if not context.args or not context.args[0].isdigit():
-        return await msg.reply_text("Use /unbanbot <user id>")
+        return await msg.reply_html(E.rich(
+            f"{E.tg_emoji('✅', E.CHECK)} Use <code>/unbanbot &lt;user id&gt;</code>"))
     uid = int(context.args[0])
     db = context.bot_data["db"]
     by = handle_name(msg.from_user)

@@ -9,7 +9,8 @@ from datetime import timedelta
 from aiohttp import web
 
 from .. import ephemeral
-from ..db import now, user_hash
+from .. import emojis as E
+from ..db import now, pending_deadline, user_hash
 from ..handlers.captcha import release
 from ..i18n import t
 from ..utils import esc, log, safe
@@ -67,6 +68,12 @@ main{
   color:var(--muted);text-transform:uppercase;margin-bottom:22px;
 }
 .eyebrow i{width:6px;height:6px;border-radius:50%;background:var(--blue);box-shadow:0 0 10px var(--blue);display:inline-block}
+.expiry{
+  display:inline-block;margin:-10px 0 18px;padding:5px 12px;border-radius:999px;
+  font-size:11px;font-weight:600;letter-spacing:.04em;color:#C8D4F0;
+  background:rgba(22,139,255,.10);border:1px solid rgba(22,139,255,.28);
+}
+.expiry b{color:#fff;font-variant-numeric:tabular-nums}
 .shield,.success-icon{
   width:60px;height:60px;margin:0 auto 20px;border-radius:18px;
   display:flex;align-items:center;justify-content:center;
@@ -162,6 +169,7 @@ VERIFY_PAGE = """<!doctype html>
 </head><body><main>
   <div id="verify-state">
     <div class="eyebrow"><i></i> SECURITY VERIFICATION</div>
+    <div class="expiry" id="expiry">__TIMELEFT__</div>
     <div class="shield" aria-hidden="true">
       <svg viewBox="0 0 24 24" fill="none" stroke="url(#sg)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
         <defs><linearGradient id="sg" x1="2" y1="2" x2="22" y2="22"><stop stop-color="#168BFF"/><stop offset="1" stop-color="#8B35FF"/></linearGradient></defs>
@@ -212,6 +220,9 @@ VERIFY_PAGE = """<!doctype html>
   const refresh=document.getElementById('refresh-btn');
   const answer=document.getElementById('answer');
   const token='__TOKEN__';
+  const deadline=Number('__DEADLINE__');
+  const expiredText='__EXPIRED__';
+  const expiry=document.getElementById('expiry');
   const label=btn.textContent;
   const fresh=()=>'/img/'+token+'?n='+Date.now();
   function ok(){
@@ -219,6 +230,19 @@ VERIFY_PAGE = """<!doctype html>
     document.getElementById('success-state').hidden=false;
     if(window.Telegram&&window.Telegram.WebApp){try{window.Telegram.WebApp.close();}catch(e){}}
   }
+  function tick(){
+    const left=Math.max(0,Math.ceil((deadline-Date.now())/1000));
+    const m=String(Math.floor(left/60)).padStart(2,'0');
+    const s=String(left%60).padStart(2,'0');
+    if(expiry)expiry.innerHTML='__TIMELEFT_LABEL__ <b>'+m+':'+s+'</b>';
+    if(left<=0){
+      btn.disabled=true;refresh.disabled=true;
+      if(msg){msg.textContent=expiredText;msg.hidden=false;}
+      clearInterval(timer);
+    }
+  }
+  const timer=setInterval(tick,1000);
+  tick();
   form.addEventListener('submit',async e=>{
     e.preventDefault();
     btn.disabled=true;btn.innerHTML='<span class="spinner"></span>Checking...';
@@ -300,9 +324,10 @@ def plain(text: str) -> str:
     return esc(_EMOJI_TAG.sub(r"\1", text))
 
 
-def form(lang, token, error="", image=None):
+def form(lang, token, error="", image=None, deadline=None):
     err_html = (f'<p class="msg" id="msg">{plain(error)}</p>' if error
                 else '<p class="msg" id="msg" hidden></p>')
+    end = deadline.timestamp() if deadline else 0
     html = (VERIFY_PAGE.replace("__STYLE__", STYLE)
             .replace("__LANG__", esc(lang))
             .replace("__TITLE__", plain(t(lang, "w_title")))
@@ -313,7 +338,11 @@ def form(lang, token, error="", image=None):
             .replace("__SUBMIT__", plain(t(lang, "w_submit")))
             .replace("__ERROR_HTML__", err_html)
             .replace("__OK__", plain(t(lang, "w_ok")))
-            .replace("__TOKEN__", esc(token)))
+            .replace("__TOKEN__", esc(token))
+            .replace("__DEADLINE__", f"{end:.3f}")
+            .replace("__EXPIRED__", esc(plain(t(lang, "w_expired")).replace("\n", " ")).replace("'", "\\'"))
+            .replace("__TIMELEFT_LABEL__", plain(t(lang, "w_timeleft")))
+            .replace("__TIMELEFT__", plain(t(lang, "w_timeleft")) + " <b>--:--</b>"))
     return web.Response(text=html, content_type="text/html", headers=HEADERS)
 
 
@@ -348,6 +377,10 @@ class Captcha:
         lang = await self.db.lang(pending["user_id"]) if pending else "en"
         return pending, lang
 
+    async def deadline(self, pending):
+        """Captcha stays live for the full configured auto-kick timer, never less."""
+        return pending_deadline(pending, await self.db.kick_timer())
+
     async def rotate(self, pending):
         await self.db.save_pending(pending["chat_id"], pending["user_id"], answer=new_answer())
 
@@ -355,26 +388,33 @@ class Captcha:
         pending, lang = await self.load(request)
         if not pending:
             return message(lang, "w_expired", 404)
+        end = await self.deadline(pending)
+        if now() >= end:
+            return message(lang, "w_expired", 404)
         if await self.db.is_banned(pending["user_id"]):
             return message(lang, "w_error", 403)
         if not pending.get("answer"):
             await self.rotate(pending)
-        return form(lang, pending["token"])
+        return form(lang, pending["token"], deadline=end)
 
     async def image(self, request):
         pending, _ = await self.load(request)
-        if not pending or not pending.get("answer"):
+        if not pending or not pending.get("answer") or now() >= await self.deadline(pending):
             raise web.HTTPNotFound()
         png = await asyncio.to_thread(render, pending["answer"])
         return web.Response(body=png, content_type="image/png", headers=HEADERS)
 
     async def refresh(self, request):
-        pending, _ = await self.load(request)
+        pending, lang = await self.load(request)
         token = request.match_info["token"]
-        if pending:
+        if pending and now() < await self.deadline(pending):
             await self.rotate(pending)
             img = f"/img/{token}?n={now().timestamp()}"
             resp = json_or_none(request, {"ok": True, "captcha": img})
+            if resp is not None:
+                return resp
+        else:
+            resp = json_or_none(request, {"ok": False, "error": t(lang, "w_expired")}, 404)
             if resp is not None:
                 return resp
         raise web.HTTPSeeOther(f"/v/{token}")
@@ -393,6 +433,9 @@ class Captcha:
         token = request.match_info["token"]
         if not pending:
             return await self.deny(request, lang, "w_expired", 404)
+        end = await self.deadline(pending)
+        if now() >= end:
+            return await self.deny(request, lang, "w_expired", 404)
         chat_id, user_id = pending["chat_id"], pending["user_id"]
         if await self.db.is_banned(user_id):
             return await self.deny(request, lang, "w_error", 403)
@@ -404,13 +447,13 @@ class Captcha:
             fails = pending.get("fails", 0) + 1
             if fails >= MAX_FAILS:
                 await self.db.save_pending(chat_id, user_id, fails=0, answer=new_answer(),
-                                           locked_until=now() + timedelta(minutes=10))
+                                           locked_until=min(now() + timedelta(minutes=10), end))
                 return await self.deny(request, lang, "w_locked", 429)
             await self.db.save_pending(chat_id, user_id, fails=fails, answer=new_answer())
             error = t(lang, "w_wrong")
             resp = json_or_none(request, {"ok": False, "error": error,
                                           "captcha": f"/img/{token}?n={now().timestamp()}"}, 400)
-            return resp if resp is not None else form(lang, token, error)
+            return resp if resp is not None else form(lang, token, error, deadline=end)
 
         digest = None
         u_hash = user_hash(user_id, self.cfg.secret_key)
@@ -436,8 +479,9 @@ class Captcha:
     async def report_duplicate(self, user_id: int):
         await safe(self.app.bot.send_message(
             self.cfg.admin_group,
-            f"⚠️ Duplicate IP blocked for user <code>{user_id}</code>.\n"
-            f"To allow user id: <code>/approve {user_id}</code>", parse_mode="HTML"))
+            E.tg_emoji('⚠️', E.WARNING)
+            + f" Duplicate IP blocked for user <code>{user_id}</code>.\n"
+            f"To allow user id: <code>/allow {user_id}</code>", parse_mode="HTML"))
 
 
 async def start(application) -> web.AppRunner:
