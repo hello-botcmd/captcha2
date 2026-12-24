@@ -52,9 +52,13 @@ Set `TRUSTED_PROXY_HOPS` to match your setup. A wrong value either blocks everyo
 or lets users fake their IP. With a proxy, don't expose port 8080 to the internet.
 
 **IP check limits:** many mobile users share one public IP (carrier NAT), and so do families and hostels,
-so some real people will be blocked. VPN users can get around it. Blocked attempts are reported to the
-admin group as `To allow user id: /approve <user_id>`, which lets that person in. Only keyed IP hashes
-are stored — never the user IDs of people who solved the captcha.
+so some real people will be blocked. VPN users can get around it. IP records bind a keyed IP hash to a
+keyed user hash with a 24-hour TTL, so the same person rejoining from their own IP passes while a
+different account on that IP is reported to the admin group as
+`To allow user id: /approve <user_id>`. No raw user IDs of captcha solvers are stored.
+On startup the bot re-sends ephemeral prompts for pending joiners and logs a warning if it lacks
+`can_delete_messages` or `can_restrict_members` in either group. `/approve`, `/banbot` and `/unbanbot`
+record the acting admin's username in `modlog`.
 
 ## Commands
 | Where | Command | Who |

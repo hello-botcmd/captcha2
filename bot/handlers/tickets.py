@@ -185,12 +185,14 @@ async def ban_from_bot(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not tk:
         return await query.answer("Ticket not found.", show_alert=True)
     uid = tk["user_id"]
-    await db.ban_user(uid)
+    by = handle_name(query.from_user)
+    shown = esc(by)
+    await db.ban_user(uid, by)
+    await db.log_action("ban", uid, by, cfg.admin_group)
     await db.delete_pending_all(uid)
-    await query.answer(E.rich(f"✅ Banned user {uid} from the bot."), show_alert=True)
-    by = f"@{esc(query.from_user.username or query.from_user.full_name)}"
+    await query.answer(E.rich(f"✅ Banned user {uid} from the bot. By {shown}"), show_alert=True)
     await safe(query.edit_message_text(
-        card_text(tk) + f"\n\n{E.tg_emoji('🚫', E.BAN_MUTE)} Banned from bot by {by}",
+        card_text(tk) + f"\n\n{E.tg_emoji('🚫', E.BAN_MUTE)} Banned from bot by {shown}",
         parse_mode=ParseMode.HTML, reply_markup=kb.accept_reject(ticket_id)))
 
 
@@ -392,9 +394,11 @@ async def banbot(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return await msg.reply_text("Use /banbot <user id>")
     uid = int(context.args[0])
     db = context.bot_data["db"]
-    await db.ban_user(uid)
+    by = handle_name(msg.from_user)
+    await db.ban_user(uid, by)
+    await db.log_action("banbot", uid, by, msg.chat.id)
     await db.delete_pending_all(uid)
-    await msg.reply_html(E.rich(f"🚫 Banned user <code>{uid}</code> from the bot."))
+    await msg.reply_html(E.rich(f"🚫 Banned user <code>{uid}</code> from the bot. By {esc(by)}"))
 
 
 async def unbanbot(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -405,5 +409,8 @@ async def unbanbot(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not context.args or not context.args[0].isdigit():
         return await msg.reply_text("Use /unbanbot <user id>")
     uid = int(context.args[0])
-    await context.bot_data["db"].unban_user(uid)
-    await msg.reply_html(E.rich(f"✅ Unbanned user <code>{uid}</code> from the bot."))
+    db = context.bot_data["db"]
+    by = handle_name(msg.from_user)
+    await db.unban_user(uid)
+    await db.log_action("unbanbot", uid, by, msg.chat.id)
+    await msg.reply_html(E.rich(f"✅ Unbanned user <code>{uid}</code> from the bot. By {esc(by)}"))

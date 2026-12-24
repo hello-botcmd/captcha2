@@ -1,7 +1,8 @@
 import asyncio
 import logging
 
-from telegram import BotCommand, BotCommandScopeAllPrivateChats, BotCommandScopeChat, Update
+from telegram import (BotCommand, BotCommandScopeAllPrivateChats, BotCommandScopeChat,
+                      ChatMember, Update)
 from telegram.ext import (Application, CallbackQueryHandler, ChatMemberHandler,
                           CommandHandler, MessageHandler, filters)
 
@@ -12,10 +13,25 @@ from .utils import log, safe
 from .web import server
 
 
+async def check_rights(bot, chat_id: int, label: str):
+    member = await safe(bot.get_chat_member(chat_id, bot.id))
+    if not member:
+        log.warning("%s (%s): cannot read bot's member status", label, chat_id)
+        return
+    if getattr(member, "status", None) == ChatMember.OWNER:
+        return
+    for right in ("can_delete_messages", "can_restrict_members"):
+        if not getattr(member, right, False):
+            log.warning("%s (%s): bot lacks %s", label, chat_id, right)
+
+
 async def post_init(app: Application):
     cfg = app.bot_data["cfg"]
     await app.bot_data["db"].init()
     app.bot_data["web"] = await server.start(app)
+    await check_rights(app.bot, cfg.main_group, "Main group")
+    await check_rights(app.bot, cfg.admin_group, "Admin group")
+    await captcha.resume_pending(app)
 
     async def kick_loop():
         await asyncio.sleep(10)  # give join updates a moment on startup

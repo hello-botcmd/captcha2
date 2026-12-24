@@ -14,12 +14,14 @@ from ..i18n import t
 from ..utils import esc, is_staff, log, safe
 
 
-
-
 def verify_markup(lang, cfg, token):
     return kb.Markup([[kb.Btn(t(lang, "captcha_button"),
                               url=f"{cfg.base_url}/v/{token}", style=kb.GREEN,
                               icon=E.LOCK)]])
+
+
+def staff_name(user) -> str:
+    return f"@{user.username}" if user.username else user.full_name
 
 
 async def release(bot, db, chat_id: int, user_id: int) -> bool:
@@ -61,6 +63,59 @@ async def auto_kick_job(context):
         log.info("Auto-kicked unverified user %s after %s min", uid, minutes)
 
 
+async def start_verification(context, chat_id: int, user):
+    """Fresh token + mute + instant ephemeral prompt on every entry."""
+    bot, db, cfg = context.bot, context.bot_data["db"], context.bot_data["cfg"]
+    stale = await db.get_pending(chat_id=chat_id, user_id=user.id)
+    if stale and stale.get("ephemeral_id"):
+        await ephemeral.delete(bot, chat_id, user.id, stale["ephemeral_id"])
+    await db.delete_pending(chat_id, user.id)
+
+    token = secrets.token_urlsafe(24)
+    lang = await db.lang(user.id)
+    minutes = await db.kick_timer()
+    text = t(lang, "captcha_prompt", name=esc(user.first_name), minutes=minutes)
+    markup = verify_markup(lang, cfg, token)
+    # Save first so the verify link resolves the instant the prompt lands.
+    await db.save_pending(chat_id, user.id, token=token, answer=None,
+                          fails=0, locked_until=None, first_name=user.first_name)
+    prompt = ephemeral.send(bot, chat_id, user.id, text, markup)
+    mute = safe(bot.restrict_chat_member(
+        chat_id, user.id, ChatPermissions.no_permissions()))
+    # Fire both Bot API calls concurrently so the prompt appears immediately on join.
+    eid, _ = await asyncio.gather(prompt, mute)
+    if eid:
+        await db.save_pending(chat_id, user.id, ephemeral_id=eid)
+    else:
+        # Ephemeral delivery isn't guaranteed — retry in-group once, never DM.
+        eid = await ephemeral.send(bot, chat_id, user.id, text, markup)
+        if eid:
+            await db.save_pending(chat_id, user.id, ephemeral_id=eid)
+        else:
+            log.warning("Could not deliver ephemeral verification prompt to %s", user.id)
+
+
+async def resume_pending(context):
+    """Re-send ephemeral prompts for pending joiners after a bot restart."""
+    bot, db, cfg = context.bot, context.bot_data["db"], context.bot_data["cfg"]
+    for p in await db.all_pending():
+        uid, chat_id, token = p["user_id"], p["chat_id"], p.get("token")
+        if not token:
+            await db.delete_pending(chat_id, uid)
+            continue
+        if await db.is_banned(uid):
+            await db.delete_pending(chat_id, uid)
+            continue
+        lang = await db.lang(uid)
+        minutes = await db.kick_timer()
+        text = t(lang, "captcha_prompt", name=esc(p.get("first_name") or "there"), minutes=minutes)
+        eid = await ephemeral.send(bot, chat_id, uid, text,
+                                   verify_markup(lang, cfg, token))
+        if eid:
+            await db.save_pending(chat_id, uid, ephemeral_id=eid)
+        await asyncio.sleep(0.05)
+
+
 async def on_member(update: Update, context: ContextTypes.DEFAULT_TYPE):
     change = update.chat_member
     db, cfg = context.bot_data["db"], context.bot_data["cfg"]
@@ -84,39 +139,7 @@ async def on_member(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     if await db.captcha_mode() == "off":
         return
-    # Already restricted by a human admin (not by us): leave that mute alone
-    if new.status == ChatMember.RESTRICTED:
-        return
-
-    # Every join re-runs verification. Revoke any stale token/prompt from a
-    # previous visit so a returning member can never skip the captcha.
-    stale = await db.get_pending(chat_id=chat_id, user_id=user.id)
-    if stale and stale.get("ephemeral_id"):
-        await ephemeral.delete(context.bot, chat_id, user.id, stale["ephemeral_id"])
-    await db.delete_pending(chat_id, user.id)
-
-    token = secrets.token_urlsafe(24)
-    lang = await db.lang(user.id)
-    minutes = await db.kick_timer()
-    text = t(lang, "captcha_prompt", name=esc(user.first_name), minutes=minutes)
-    markup = verify_markup(lang, cfg, token)
-    # Save first so the verify link resolves the instant the prompt lands.
-    await db.save_pending(chat_id, user.id, token=token, answer=None,
-                          fails=0, locked_until=None)
-    prompt = ephemeral.send(context.bot, chat_id, user.id, text, markup)
-    mute = safe(context.bot.restrict_chat_member(
-        chat_id, user.id, ChatPermissions.no_permissions()))
-    # Fire both Bot API calls concurrently so the prompt appears immediately on join.
-    eid, _ = await asyncio.gather(prompt, mute)
-    if eid:
-        await db.save_pending(chat_id, user.id, ephemeral_id=eid)
-    else:
-        # Ephemeral delivery isn't guaranteed — retry in-group once, never DM.
-        eid = await ephemeral.send(context.bot, chat_id, user.id, text, markup)
-        if eid:
-            await db.save_pending(chat_id, user.id, ephemeral_id=eid)
-        else:
-            log.warning("Could not deliver ephemeral verification prompt to %s", user.id)
+    await start_verification(context, chat_id, user)
 
 
 async def approve(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -140,6 +163,8 @@ async def approve(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 chat_id, user_id, chat.permissions,
                 use_independent_chat_permissions=True)) is None:
             return await msg.reply_text("Could not unmute. Check the bot's admin rights.")
+    by = staff_name(msg.from_user)
+    await db.log_action("approve", user_id, by, msg.chat.id)
     lang = await db.lang(user_id)
     await ephemeral.send(context.bot, chat_id, user_id, t(lang, "verified"))
-    await msg.reply_html(E.rich(f"✅ Allowed user <code>{user_id}</code>."))
+    await msg.reply_html(E.rich(f"✅ Allowed user <code>{user_id}</code>. By {esc(by)}"))

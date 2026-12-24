@@ -1,12 +1,20 @@
 """All MongoDB access lives here."""
+import hashlib
+import hmac
 import secrets
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from pymongo import AsyncMongoClient, ReturnDocument
 from pymongo.errors import DuplicateKeyError, OperationFailure
 
 HEX = "0123456789ABCDEF"
 DEFAULT_KICK_MINUTES = 5
+IP_TTL_HOURS = 24
+
+
+def user_hash(user_id: int, key: str) -> str:
+    """Keyed hash of a user ID — links IP records without storing the raw ID."""
+    return hmac.new(key.encode(), f"user:{user_id}".encode(), hashlib.sha256).hexdigest()
 
 
 def now() -> datetime:
@@ -27,6 +35,7 @@ class Database:
         self.pending = db.pending      # members waiting for captcha
         self.used_ips = db.used_ips    # keyed IP hashes only, no user IDs
         self.banned_users = db.banned_users  # users blocked from using the bot
+        self.modlog = db.modlog              # audit log for /approve, /banbot, /unbanbot
 
     async def init(self):
         # One active (pending/open) ticket per user
@@ -39,8 +48,14 @@ class Database:
         await self.pending.create_index("token", unique=True)
         await self.pending.create_index("user_id")
         await self.pending.create_index("since")
-        # IP verification stores a keyed hash only — never a user ID
-        await self.used_ips.create_index("ip_hash", unique=True)
+        # IP verification stores keyed IP + user hashes only — no raw IDs.
+        # Migrate from the old IP-only unique index.
+        try:
+            await self.used_ips.drop_index("ip_hash_1")
+        except OperationFailure:
+            pass
+        await self.used_ips.create_index([("ip_hash", 1), ("user_hash", 1)], unique=True)
+        await self.used_ips.create_index("at")
         # Clear any legacy solved-user records from earlier deployments
         try:
             await self.db.drop_collection("verified")
@@ -62,16 +77,28 @@ class Database:
     async def lang(self, user_id: int) -> str:
         return (await self.user(user_id)).get("lang", "en")
 
-    # ---------- global bot ban ----------
-    async def ban_user(self, user_id: int):
+    # ---------- global bot ban & moderation log ----------
+    async def ban_user(self, user_id: int, by: str | None = None):
+        fields = {"at": now()}
+        if by:
+            fields["banned_by"] = by
         await self.banned_users.update_one(
-            {"_id": user_id}, {"$set": {"at": now()}}, upsert=True)
+            {"_id": user_id}, {"$set": fields}, upsert=True)
 
     async def unban_user(self, user_id: int):
         await self.banned_users.delete_one({"_id": user_id})
 
     async def is_banned(self, user_id: int) -> bool:
         return await self.banned_users.find_one({"_id": user_id}) is not None
+
+    async def log_action(self, action: str, user_id: int, by: str, chat_id: int | None = None):
+        doc = {"action": action, "user_id": user_id, "by": by,
+               "chat_id": chat_id, "at": now()}
+        if action == "approve":
+            doc["approved_by"] = by
+        elif action in ("ban", "banbot"):
+            doc["banned_by"] = by
+        await self.modlog.insert_one(doc)
 
     # ---------- support admins ----------
     async def add_admin(self, user_id: int, name: str, username: str | None):
@@ -216,14 +243,18 @@ class Database:
     async def delete_pending_all(self, user_id: int):
         await self.pending.delete_many({"user_id": user_id})
 
-    # ---------- IP verification (keyed hashes only, never user IDs) ----------
-    async def ip_used(self, ip_hash: str) -> bool:
-        return await self.used_ips.find_one({"ip_hash": ip_hash}) is not None
+    # ---------- IP verification (keyed hashes only, never raw user IDs) ----------
+    async def ip_used_by_other(self, ip_hash: str, u_hash: str) -> bool:
+        """True when a *different* account used this IP within the TTL window."""
+        cutoff = now() - timedelta(hours=IP_TTL_HOURS)
+        await self.used_ips.delete_many({"at": {"$lt": cutoff}})
+        return await self.used_ips.find_one({
+            "ip_hash": ip_hash, "user_hash": {"$ne": u_hash}, "at": {"$gte": cutoff}}) is not None
 
-    async def mark_ip(self, ip_hash: str) -> bool:
-        """False when the IP hash was already recorded by another verification."""
-        try:
-            await self.used_ips.insert_one({"_id": ip_hash, "ip_hash": ip_hash, "at": now()})
-        except DuplicateKeyError:
-            return False
+    async def mark_ip(self, ip_hash: str, u_hash: str) -> bool:
+        """Record this IP + user pair; repeat verifications by the same user are fine."""
+        await self.used_ips.update_one(
+            {"_id": f"{ip_hash}:{u_hash}"},
+            {"$setOnInsert": {"ip_hash": ip_hash, "user_hash": u_hash, "at": now()}},
+            upsert=True)
         return True

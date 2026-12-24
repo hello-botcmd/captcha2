@@ -9,7 +9,7 @@ from datetime import timedelta
 from aiohttp import web
 
 from .. import ephemeral
-from ..db import now
+from ..db import now, user_hash
 from ..handlers.captcha import release
 from ..i18n import t
 from ..utils import esc, log, safe
@@ -413,6 +413,7 @@ class Captcha:
             return resp if resp is not None else form(lang, token, error)
 
         digest = None
+        u_hash = user_hash(user_id, self.cfg.secret_key)
         mode = await self.db.captcha_mode()
         if mode == "ip":
             ip = client_ip(request, self.cfg.proxy_hops)
@@ -420,10 +421,10 @@ class Captcha:
             if not digest:
                 log.error("No public client IP (got %r). Check TRUSTED_PROXY_HOPS.", ip)
                 return await self.deny(request, lang, "w_error", 500)
-            if await self.db.ip_used(digest):
+            if await self.db.ip_used_by_other(digest, u_hash):
                 await self.report_duplicate(user_id)
                 return await self.deny(request, lang, "w_ip", 403)
-        if digest and not await self.db.mark_ip(digest):
+        if digest and not await self.db.mark_ip(digest, u_hash):
             await self.report_duplicate(user_id)
             return await self.deny(request, lang, "w_ip", 403)
         if not await release(self.app.bot, self.db, chat_id, user_id):
