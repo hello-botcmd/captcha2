@@ -1,4 +1,6 @@
 """Ticket creation, accept/reject, two-way relay, closing, feedback and /info."""
+from datetime import timedelta
+
 from telegram import Update
 from telegram.constants import ParseMode
 from telegram.ext import ContextTypes
@@ -10,6 +12,7 @@ from ..i18n import t
 from ..utils import esc, is_staff, ist, mention, msg_link, parse_ticket_id, safe
 
 MAX_ISSUE = 3000
+AUTO_CLOSE_MINUTES = 60
 TYPE_NAMES = {"mute": "Mute / Ban", "fraud": "Fraud / Scam", "other": "Other"}
 
 
@@ -25,8 +28,6 @@ def card_text(tk: dict) -> str:
     code = esc(code_of(tk))
     username = f"@{esc(tk['username'])}" if tk.get("username") else "-"
     card = (
-        f"{E.tg_emoji('👤', E.PERSON_HEADER)} <b>{esc(tk['name'])}</b> "
-        f"{E.tg_emoji('🎫', E.TICKET)} <code>{code}</code>\n\n"
         f"{E.tg_emoji('🎫', E.TICKET)} Ticket: <code>{code}</code>\n\n"
         f"{E.tg_emoji('📝', E.MEMO)} Issue: {TYPE_NAMES[tk['type']]}\n\n"
         f"{E.tg_emoji('⏰', E.TIMER)} Time: {ist(tk['created_at'])}\n\n"
@@ -135,6 +136,7 @@ async def relay_to_admins(update, context, tk: dict, lang: str):
             return await msg.reply_text(t(lang, "not_sent"))
         await db.map_message(copy.message_id, tk["_id"])
     await db.add_history(tk["_id"], "user", msg.text or msg.caption or "(attachment)")
+    await db.touch_ticket(tk["_id"])
 
 
 async def decide(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -149,8 +151,9 @@ async def decide(update: Update, context: ContextTypes.DEFAULT_TYPE):
     ticket_id = int(raw)
     name = handle_name(admin)
     if action == "accept":
-        fields = {"status": "open", "accepted_at": now(), "accepted_by": name,
-                  "accepted_by_id": admin.id, "admin_id": admin.id, "admin_name": admin.full_name}
+        fields = {"status": "open", "accepted_at": now(), "last_activity_at": now(),
+                  "accepted_by": name, "accepted_by_id": admin.id,
+                  "admin_id": admin.id, "admin_name": admin.full_name}
     else:
         fields = {"status": "rejected", "active": False, "closed_at": now(),
                   "rejected_by": name, "rejected_by_id": admin.id}
@@ -220,6 +223,7 @@ async def admin_reply(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return await msg.reply_html(E.rich("⚠️ Not delivered (the user may have blocked the bot)."))
     await db.map_message(msg.message_id, ticket_id)
     await db.add_history(ticket_id, "admin", msg.text or msg.caption or "(attachment)")
+    await db.touch_ticket(ticket_id)
 
 
 async def solved(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -357,3 +361,49 @@ async def pending(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_html(
             E.rich(f"<b>Pending tickets: {len(rows)}</b>\n<b>Ticket | Raised (IST) | Message</b>\n")
             + "\n".join(rows[i:i + 40]))
+
+
+async def auto_close_job(context):
+    """Close open tickets after an hour of silence and notify both sides."""
+    db, cfg = context.bot_data["db"], context.bot_data["cfg"]
+    cutoff = now() - timedelta(minutes=AUTO_CLOSE_MINUTES)
+    for tk in await db.stale_open_tickets(cutoff):
+        if not await db.transition(tk["_id"], "open", status="expired",
+                                   active=False, closed_at=now()):
+            continue
+        if tk.get("card_id"):
+            await safe(context.bot.unpin_chat_message(cfg.admin_group, message_id=tk["card_id"]))
+        code = code_of(tk)
+        lang = await db.lang(tk["user_id"])
+        await safe(context.bot.send_message(
+            tk["user_id"], E.rich(t(lang, "auto_closed", code=code)),
+            parse_mode=ParseMode.HTML, reply_markup=kb.after_close(lang)))
+        await safe(context.bot.send_message(
+            cfg.admin_group, E.rich(t("en", "auto_closed_admin", code=code)),
+            parse_mode=ParseMode.HTML))
+
+
+async def banbot(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """/banbot <user id> in admin group: block a user from the bot."""
+    msg = update.message
+    if not await is_staff(context, msg.from_user.id):
+        return
+    if not context.args or not context.args[0].isdigit():
+        return await msg.reply_text("Use /banbot <user id>")
+    uid = int(context.args[0])
+    db = context.bot_data["db"]
+    await db.ban_user(uid)
+    await db.delete_pending_all(uid)
+    await msg.reply_html(E.rich(f"🚫 Banned user <code>{uid}</code> from the bot."))
+
+
+async def unbanbot(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """/unbanbot <user id> in admin group: restore bot access."""
+    msg = update.message
+    if not await is_staff(context, msg.from_user.id):
+        return
+    if not context.args or not context.args[0].isdigit():
+        return await msg.reply_text("Use /unbanbot <user id>")
+    uid = int(context.args[0])
+    await context.bot_data["db"].unban_user(uid)
+    await msg.reply_html(E.rich(f"✅ Unbanned user <code>{uid}</code> from the bot."))

@@ -80,7 +80,15 @@ TEXTS = {
             f"{tg_emoji('🎫', TICKET)} <b>Ticket {{code}}</b>\n"
             f"Type: {{type}}\nStatus: {{status}}\nRaised: {{created}}\n"            f"Accepted: {{accepted}}\nClosed: {{closed}}\n\n"            f"<b>Your issue:</b>\n{{text}}"        ),
         "history": "<b>Conversation (latest):</b>", "you": "You", "staff": "Support",
-        "s_pending": "Pending", "s_open": "In progress", "s_solved": "Solved", "s_rejected": "Rejected",
+        "s_pending": "Pending", "s_open": "In progress", "s_solved": "Solved",
+        "s_rejected": "Rejected", "s_expired": "Auto closed (1h inactive)",
+        "auto_closed": (
+            "⏰ Ticket <b>{code}</b> was auto-closed after 1 hour without a reply.\n\n"
+            "You can raise a new ticket anytime from the menu."
+        ),
+        "auto_closed_admin": (
+            "⏰ Ticket <b>{code}</b> was auto-closed after 1 hour of inactivity."
+        ),
         "my_solved_title": (
             f"{tg_emoji('📁', FOLDER)} <b>My Solved Tickets</b>\n"
             "<i>Ticket ID · Date</i>\n\n"
@@ -115,7 +123,9 @@ TEXTS = {
             "/solved <code>T-XXXXXX</code> — close a ticket (or reply with /solved)\n"
             "/info <code>T-XXXXXX</code> — full ticket details and who solved it\n"
             "/adminlist — support admins\n"
-            "/approve <code>user_id</code> — allow a user through captcha by hand\n\n"
+            "/approve <code>user_id</code> — allow a user through captcha by hand\n"
+            "/banbot <code>user_id</code> — block a user from using the bot\n"
+            "/unbanbot <code>user_id</code> — restore a user's bot access\n\n"
             "Reply to any message of a ticket to chat with the user. "
             "Use the <b>Ban</b> button on a ticket card to block a user from the bot."
         ),
@@ -234,6 +244,14 @@ TEXTS = {
             f"प्रकार: {{type}}\nस्थिति: {{status}}\nबनाया गया: {{created}}\n"            f"स्वीकार: {{accepted}}\nबंद: {{closed}}\n\n"            f"<b>आपकी समस्या:</b>\n{{text}}"        ),
         "history": "<b>बातचीत (हाल की):</b>", "you": "आप", "staff": "सहायता",
         "s_pending": "प्रतीक्षा में", "s_open": "जारी", "s_solved": "हल हो गया", "s_rejected": "अस्वीकृत",
+        "s_expired": "स्वतः बंद (1 घंटा निष्क्रिय)",
+        "auto_closed": (
+            "⏰ टिकट <b>{code}</b> 1 घंटे तक कोई जवाब न मिलने पर स्वतः बंद कर दिया गया।\n\n"
+            "आप मेनू से कभी भी नया टिकट बन सकते हैं।"
+        ),
+        "auto_closed_admin": (
+            "⏰ टिकट <b>{code}</b> 1 घंटे की निष्क्रियता के बाद स्वतः बंद कर दिया गया।"
+        ),
         "my_solved_title": (
             f"{tg_emoji('📁', FOLDER)} <b>मेरे हल किए टिकट</b>\n"
             "<i>टिकट आईडी · तारीख</i>\n\n"
@@ -268,7 +286,9 @@ TEXTS = {
             "/solved <code>T-XXXXXX</code> — टिकट बंद करें (या रिप्लाई में /solved)\n"
             "/info <code>T-XXXXXX</code> — टिकट पूरा विवरण और हल करने वाला\n"
             "/adminlist — सहायता एडमिन\n"
-            "/approve <code>user_id</code> — कैप्चा से यूज़र को मैन्युअली अनुमति दें\n\n"
+            "/approve <code>user_id</code> — कैप्चा से यूज़र को मैन्युअली अनुमति दें\n"
+            "/banbot <code>user_id</code> — यूज़र को बॉट से ब्लॉक करें\n"
+            "/unbanbot <code>user_id</code> — यूज़र की बॉट पहुँच बहाल करें\n\n"
             "यूज़र से चैट करने के लिए टिकट के किसी भी संदेश पर रिप्लाई करें। "
             "यूज़र को बॉट से ब्लॉक करने के लिए टिकट कार्ड का <b>Ban</b> बटन दबाएँ।"
         ),

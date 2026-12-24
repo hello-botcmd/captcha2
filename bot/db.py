@@ -115,7 +115,8 @@ class Database:
                 "code": "T-" + "".join(secrets.choice(HEX) for _ in range(6)),
                 "user_id": user.id, "name": user.full_name,
                 "username": user.username, "type": issue_type, "text": text,
-                "status": "pending", "active": True, "created_at": now(), "history": [],
+                "status": "pending", "active": True, "created_at": now(),
+                "last_activity_at": now(), "history": [],
             }
             try:
                 await self.tickets.insert_one(ticket)
@@ -145,6 +146,17 @@ class Database:
 
     async def update_ticket(self, ticket_id: int, **fields):
         await self.tickets.update_one({"_id": ticket_id}, {"$set": fields})
+
+    async def touch_ticket(self, ticket_id: int):
+        await self.tickets.update_one({"_id": ticket_id}, {"$set": {"last_activity_at": now()}})
+
+    async def stale_open_tickets(self, cutoff: datetime) -> list:
+        return await self.tickets.find({"status": "open", "$or": [
+            {"last_activity_at": {"$lte": cutoff}},
+            {"last_activity_at": {"$exists": False}, "accepted_at": {"$lte": cutoff}},
+            {"last_activity_at": {"$exists": False}, "accepted_at": {"$exists": False},
+             "created_at": {"$lte": cutoff}},
+        ]}).to_list(None)
 
     async def delete_ticket(self, ticket_id: int):
         await self.tickets.delete_one({"_id": ticket_id})

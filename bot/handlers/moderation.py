@@ -130,8 +130,10 @@ async def stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
     midnight = now().astimezone(IST).replace(hour=0, minute=0, second=0, microsecond=0)
     today = await db.count_tickets({"created_at": {"$gte": midnight}})
     total = await db.count_tickets()
-    by = {s: await db.count_tickets({"status": s}) for s in ("pending", "open", "solved", "rejected")}
+    by = {s: await db.count_tickets({"status": s})
+          for s in ("pending", "open", "solved", "rejected", "expired")}
     await update.message.reply_html(
         E.rich(
             f"📊 <b>Ticket stats</b>\nRaised today (IST): <b>{today}</b>\nRaised till now: <b>{total}</b>\n\n"
-            f"Pending: {by['pending']} · Open: {by['open']} · Solved: {by['solved']} · Rejected: {by['rejected']}"))
+            f"Pending: {by['pending']} · Open: {by['open']} · Solved: {by['solved']} · "
+            f"Rejected: {by['rejected']} · Auto closed: {by['expired']}"))

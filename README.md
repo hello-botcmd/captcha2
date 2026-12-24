@@ -67,6 +67,7 @@ are stored — never the user IDs of people who solved the captcha.
 | Admin group | /info `T-XXXXXX` | owners and support admins |
 | Admin group | /pending, /stats, /adminlist, /help | admin group members |
 | Admin group | /approve `user_id` | owners and support admins |
+| Admin group | /banbot `user_id`, /unbanbot `user_id` | owners and support admins |
 
 ## Behaviour to know
 - A user can have only one active ticket at a time, so chat messages always go to the right one.
@@ -75,6 +76,7 @@ are stored — never the user IDs of people who solved the captcha.
 - When a ticket is closed, the user writes feedback or sends /skip, then gets **Raise Another Ticket** and **My Tickets**.
 - Owners and appointed support admins see **My Solved Tickets** in the private menu (ticket ID and date only); `/info T-XXXXXX` shows full details including who solved it.
 - Every join in any group the bot administers (except the admin group) re-runs verification; leaving and rejoining always requires a fresh solve.
-- The **Ban from Bot** button on an admin ticket card blocks the user from using the bot entirely without banning them from the group.
+- The **Ban from Bot** button (or `/banbot <user_id>`) blocks the user from using the bot entirely without banning them from the group; `/unbanbot <user_id>` restores access.
+- Open tickets with no reply for 1 hour auto-close as `expired`, with notifications to both user and admin group.
 - `/report` replies land in the group as normal messages; verification prompts stay ephemeral in the group.
 - Ephemeral delivery is not guaranteed by Telegram.
